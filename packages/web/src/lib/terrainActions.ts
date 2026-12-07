@@ -152,15 +152,23 @@ export async function unlinkHostFromIp(hostId: string, ip: string): Promise<void
   if (r.ok) toast(`Unlinked ${ip}`);
 }
 
-/** Download the alive-host list for the next scan phase (-iL). */
-export async function downloadTargets(scanId: string, scanName: string): Promise<void> {
+/**
+ * Download the alive-host list for the next scan phase (-iL). The file is named
+ * `<scan>-targets.txt` unless `fileName` is given, which the scan builder uses
+ * so the download matches the name in its command.
+ */
+export async function downloadTargets(
+  scanId: string,
+  scanName: string,
+  fileName?: string,
+): Promise<void> {
   const ips = await useTerrain.getState().store.targets(scanId);
   if (!ips.length) {
     toast('This scan has no live hosts to target', 'warn');
     return;
   }
   downloadText(
-    `${scanName.replace(/[^\w.-]+/g, '_')}-targets.txt`,
+    fileName ?? `${scanName.replace(/[^\w.-]+/g, '_')}-targets.txt`,
     ips.join('\n') + '\n',
     'text/plain;charset=utf-8',
   );
