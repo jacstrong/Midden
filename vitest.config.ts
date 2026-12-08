@@ -35,6 +35,8 @@ export default defineConfig({
           environment: 'jsdom',
           include: ['src/**/*.test.{ts,tsx}'],
           setupFiles: ['./src/test/setup.ts'],
+          // The case archive inlines its stylesheet with `?raw`; without this the tests get ''.
+          css: { include: [/archive\/page\.css/] },
         },
         define: {
           __MIDDEN_MODE__: JSON.stringify('test'),

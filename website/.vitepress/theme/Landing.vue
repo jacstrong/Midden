@@ -152,12 +152,17 @@ const features = [
   {
     k: 'Evidence',
     c: 'var(--vi)',
-    d: 'Screenshots, log excerpts and small captures attach to events and hosts. Content-addressed, and only recognised image formats ever render inline.',
+    d: 'Screenshots, log excerpts and small captures attach to events, hosts and report sections. Content-addressed, and only recognised image formats ever render inline.',
   },
   {
     k: 'Reports',
     c: '#00d1b8',
-    d: 'HTML, Markdown, a timeline CSV and an indicator list, assembled from the case.',
+    d: 'Write the summary and your own sections in Markdown next to the generated ones, link hosts and events, paste in screenshots, and put it all in the order you want. Download it as a PDF, dark or print-friendly, or as Markdown. An AI agent can draft sections too; they stay marked as drafts until a person accepts them.',
+  },
+  {
+    k: 'Case archive',
+    c: '#7aa2ff',
+    d: 'Export a whole case as one zip: a page that reads in any browser with every host, event and indicator linked, the evidence and original scans, the full history, and a checksum for every file. No scripts, nothing fetched.',
   },
   {
     k: 'History',

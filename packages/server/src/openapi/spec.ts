@@ -843,11 +843,15 @@ const routes: RouteDoc[] = [
     method: 'post',
     path: `${CASE}/attachments`,
     tag: 'Files',
-    summary: 'Attach a file to an event or host',
+    summary: 'Attach a file to an event, host or report section',
     multipart: {
       file: { description: 'The file.', required: true, binary: true },
-      targetKind: { description: '`event` or `host`.', required: true },
-      targetId: { description: 'The id of that event or host.', required: true },
+      targetKind: { description: '`event`, `host` or `section`.', required: true },
+      targetId: {
+        description:
+          'The id of that event or host, or of a written report section (`summary` for the case summary).',
+        required: true,
+      },
       note: { description: 'An analyst note.' },
       dangerous: { description: 'Set to `1` to flag the file as dangerous yourself.' },
     },

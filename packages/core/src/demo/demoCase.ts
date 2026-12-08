@@ -1,5 +1,5 @@
 /** The example investigation shipped with the tool (same data as the prototype's demo). */
-import type { CaseState, Event, Host } from '../domain/types.js';
+import type { CaseState, Event, Host, ReportSection } from '../domain/types.js';
 import { emptyState } from '../ops/reducer.js';
 
 const H = (
@@ -392,5 +392,56 @@ export function demoCaseState(now: string = '2026-07-15T09:00:00.000Z'): CaseSta
   ];
   for (const h of hosts) s.hosts[h.id] = h;
   for (const e of events) s.events[e.id] = e;
+  s.report = {
+    drafts: {},
+    sections: {
+      [DEMO_ROOT_CAUSE.id]: DEMO_ROOT_CAUSE,
+      [DEMO_RECOMMENDATIONS.id]: DEMO_RECOMMENDATIONS,
+    },
+    layout: {
+      order: [
+        'summary',
+        DEMO_ROOT_CAUSE.id,
+        'overview',
+        'key-events',
+        'hosts',
+        'timeline',
+        'iocs',
+        'attack',
+        DEMO_RECOMMENDATIONS.id,
+      ],
+      hidden: [],
+    },
+  };
   return s;
 }
+
+/** Written report sections in the example case, showing links to case items. */
+export const DEMO_ROOT_CAUSE: ReportSection = {
+  id: 'sec_demo_root_cause',
+  title: 'Root cause',
+  template: 'root-cause',
+  body: [
+    'A finance user opened a macro-enabled workbook from a [phishing email](midden:event/ev_demo_01) on [WKS-FIN-014](midden:host/h_wks). Macros from the internet were not blocked by policy, so [the macro ran](midden:event/ev_demo_02) and started an implant that beaconed to [185.243.115.44](midden:ioc/185.243.115.44).',
+    '',
+    'Two weaknesses turned one workstation into a domain compromise:',
+    '',
+    '- **`svc_backup` was a Domain Admin.** Its credentials were in LSASS on the workstation, so [one memory dump](midden:event/ev_demo_05) gave the operator [admin access to the file server](midden:event/ev_demo_07) and then [DCSync](midden:event/ev_demo_10) on [DC-CORP-01](midden:host/h_dc).',
+    '- **Nothing alerted on the LSASS dump.** Defender saw it, but the operator had already [added an exclusion](midden:event/ev_demo_06) for the folder it was written to.',
+  ].join('\n'),
+};
+
+export const DEMO_RECOMMENDATIONS: ReportSection = {
+  id: 'sec_demo_recommendations',
+  title: 'Recommendations',
+  template: 'recommendations',
+  body: [
+    '| Priority | Action | Owner |',
+    '| --- | --- | --- |',
+    '| 1 | Reset `krbtgt` twice and rotate every service account password | Identity |',
+    '| 1 | Remove `svc_backup` from Domain Admins and give it only the rights backups need | Identity |',
+    '| 2 | Block macros in files from the internet by Group Policy | Endpoint |',
+    '| 2 | Alert on new Defender exclusions and on LSASS access | SOC |',
+    '| 3 | Keep one backup copy offline, out of reach of [SRV-BKP-01](midden:host/h_bkp)’s domain credentials | Infrastructure |',
+  ].join('\n'),
+};

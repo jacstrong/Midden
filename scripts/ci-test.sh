@@ -8,6 +8,7 @@ pnpm lint
 pnpm format:check
 pnpm typecheck
 pnpm build
+pnpm check:bundle
 pnpm build:standalone
 pnpm test
 

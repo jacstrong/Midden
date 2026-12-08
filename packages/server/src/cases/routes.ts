@@ -300,7 +300,8 @@ export async function caseRoutes(app: FastifyInstance): Promise<void> {
     if (!target.inverse) throw badRequest('This op has no recorded inverse');
     const rt = app.runtimes.get(req.params.id);
     const op: Op = { type: 'op.revert', targetSeq: seq, inverse: JSON.parse(target.inverse) as Op };
-    const r = rt.appendOp(actorOf(req), op, { canEdit: access.edit });
+    // The inverse comes from the op log, so it may clear an agent-draft mark (see drafts.ts).
+    const r = rt.appendOp(actorOf(req), op, { canEdit: access.edit, internal: true });
     if (!r.ok) throw new HttpError(400, r.message, r.code);
     rt.broadcast({ t: 'op', ...r.broadcast });
     return { seq: r.seq };

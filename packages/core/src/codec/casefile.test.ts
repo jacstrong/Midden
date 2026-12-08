@@ -157,7 +157,143 @@ describe('write / read v2 round trip', () => {
   });
 });
 
+describe('report sections in case files', () => {
+  const withReport = () => {
+    let s = demoCaseState();
+    s.report = { sections: {}, layout: null, drafts: {} };
+    s = apply(s, {
+      type: 'report.section.add',
+      section: {
+        id: 'sec_rc',
+        title: 'Root cause',
+        body: 'Phish → **macro**',
+        template: 'root-cause',
+      },
+    });
+    s = apply(s, {
+      type: 'report.layout.set',
+      layout: { order: ['summary', 'sec_rc', 'timeline'], hidden: ['iocs'] },
+    });
+    return s;
+  };
+
+  it('round-trips written sections and the layout', () => {
+    const s = withReport();
+    const file = writeCaseFile(s);
+    expect(file.report.sections.map((x) => x.id)).toEqual(['sec_rc']);
+    const back = readCaseFile(JSON.parse(JSON.stringify(file)));
+    expect(back.report.sections).toBe(1);
+    expect(back.state.report).toEqual(s.report);
+  });
+
+  it('gives v1 files and files without a report an empty report', () => {
+    const v1 = readCaseFile(fixture('demo-case-v1.json'));
+    expect(v1.state.report).toEqual({ sections: {}, layout: null, drafts: {} });
+    const { report: _drop, ...noReport } = writeCaseFile(withReport());
+    expect(readCaseFile(JSON.parse(JSON.stringify(noReport))).state.report).toEqual({
+      sections: {},
+      layout: null,
+      drafts: {},
+    });
+  });
+
+  it('drops bad sections and a bad layout, and remaps duplicate section ids', () => {
+    const file = JSON.parse(JSON.stringify(writeCaseFile(withReport()))) as Record<string, unknown>;
+    file.report = {
+      sections: [
+        { id: 'sec_rc', title: 'First' },
+        { id: 'sec_rc', title: 'Copy' },
+        { title: 'no id' },
+        'junk',
+      ],
+      layout: { order: 'not-an-array', hidden: [] },
+    };
+    const { state, report } = readCaseFile(file);
+    expect(report.sections).toBe(2);
+    expect(state.report.sections.sec_rc?.title).toBe('First');
+    expect(state.report.sections.sec_rc?.body).toBe('');
+    expect(report.remapped.filter((r) => r.kind === 'section')).toHaveLength(1);
+    expect(report.dropped.map((d) => d.kind)).toEqual(['section', 'section', 'layout']);
+    expect(state.report.layout).toBeNull();
+  });
+
+  it('keeps agent drafts, follows remapped ids and drops marks that fit no text', () => {
+    const mark = { by: 'Ann via triage-bot', at: '2026-12-08T14:02:00.000Z' };
+    let s = withReport();
+    s = apply(s, { type: 'report.draft.set', key: 'sec_rc', draft: mark });
+    s = apply(s, { type: 'report.draft.set', key: 'summary', draft: mark });
+    const file = JSON.parse(JSON.stringify(writeCaseFile(s))) as Record<string, unknown>;
+    expect(readCaseFile(file).state.report.drafts).toEqual({ sec_rc: mark, summary: mark });
+
+    const report = file.report as Record<string, unknown>;
+    report.sections = [
+      { id: 'sec_rc', title: 'First' },
+      { id: 'sec_rc', title: 'Copy' },
+    ];
+    report.drafts = { sec_rc: mark, sec_gone: mark };
+    const back = readCaseFile(file);
+    const copy = back.report.remapped.find((r) => r.kind === 'section')!.to;
+    expect(back.state.report.drafts).toEqual({ sec_rc: mark, [copy]: mark });
+
+    report.drafts = { sec_rc: { by: 42 } };
+    const bad = readCaseFile(file);
+    expect(bad.state.report.drafts).toEqual({});
+    expect(bad.report.dropped.map((d) => d.kind)).toContain('drafts');
+  });
+
+  it('ignores a report key that is not an object', () => {
+    const file = JSON.parse(JSON.stringify(writeCaseFile(withReport()))) as Record<string, unknown>;
+    file.report = 'nope';
+    const { state, report } = readCaseFile(file);
+    expect(state.report).toEqual({ sections: {}, layout: null, drafts: {} });
+    expect(report.dropped.map((d) => d.kind)).toEqual(['report']);
+  });
+});
+
 describe('mergeOps', () => {
+  it('adds written sections with unknown ids and leaves the current layout alone', () => {
+    let current = demoCaseState();
+    current = apply(current, {
+      type: 'report.section.add',
+      section: { id: 'sec_a', title: 'Mine', body: '', template: '' },
+    });
+    current = apply(current, {
+      type: 'report.layout.set',
+      layout: { order: ['sec_a', 'summary'], hidden: [] },
+    });
+    let incoming = demoCaseState();
+    incoming = apply(incoming, {
+      type: 'report.section.add',
+      section: { id: 'sec_a', title: 'Theirs', body: '', template: '' },
+    });
+    incoming = apply(incoming, {
+      type: 'report.section.add',
+      section: { id: 'sec_b', title: 'New', body: '', template: '' },
+    });
+    incoming = apply(incoming, {
+      type: 'report.layout.set',
+      layout: { order: ['sec_b'], hidden: ['summary'] },
+    });
+    const merged = apply(current, mergeOps(current, incoming));
+    expect(merged.report.sections.sec_a?.title).toBe('Mine');
+    expect(merged.report.sections.sec_b?.title).toBe('New');
+    expect(merged.report.layout).toEqual(current.report.layout);
+  });
+
+  it('brings an added section’s agent-draft mark with it, but not the summary’s', () => {
+    const mark = { by: 'Ann via triage-bot', at: '2026-12-08T14:02:00.000Z' };
+    const current = demoCaseState();
+    let incoming = demoCaseState();
+    incoming = apply(incoming, {
+      type: 'report.section.add',
+      section: { id: 'sec_new', title: 'Drafted', body: 'x', template: '' },
+    });
+    incoming = apply(incoming, { type: 'report.draft.set', key: 'sec_new', draft: mark });
+    incoming = apply(incoming, { type: 'report.draft.set', key: 'summary', draft: mark });
+    const merged = apply(current, mergeOps(current, incoming));
+    expect(merged.report.drafts).toEqual({ sec_new: mark });
+  });
+
   it('adds only unknown ids', () => {
     const demo = demoCaseState();
     const partial = emptyState();
@@ -168,6 +304,12 @@ describe('mergeOps', () => {
     if (op.type !== 'batch') throw new Error();
     expect(op.ops.filter((o) => o.type === 'host.add')).toHaveLength(4);
     expect(op.ops.filter((o) => o.type === 'event.add')).toHaveLength(13);
-    expect(apply(partial, op)).toEqual({ ...demo, case: partial.case });
+    // written sections come along; the layout is the receiving case's own business
+    expect(op.ops.filter((o) => o.type === 'report.section.add')).toHaveLength(2);
+    expect(apply(partial, op)).toEqual({
+      ...demo,
+      case: partial.case,
+      report: { ...demo.report, layout: null },
+    });
   });
 });

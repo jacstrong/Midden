@@ -16,7 +16,8 @@ export function CaseEditor() {
 
   const save = async (): Promise<void> => {
     const patch: Patch<CaseMeta> = {};
-    for (const k of ['name', 'number', 'analyst', 'classification', 'summary'] as const)
+    // The summary is written on the Report tab, as the report's first section.
+    for (const k of ['name', 'number', 'analyst', 'classification'] as const)
       if (f[k] !== original[k]) patch[k] = f[k];
     if (definedKeys(patch).length) {
       const r = await dispatch({ type: 'case.set', patch }, { baseSeq });
@@ -78,15 +79,10 @@ export function CaseEditor() {
             onChange={(e) => set('classification', e.target.value)}
           />
         </Field>
-        <Field label="Executive summary" htmlFor="cSum" span={2}>
-          <textarea
-            id="cSum"
-            style={{ minHeight: 130 }}
-            value={f.summary}
-            placeholder="What happened, scope, current status…"
-            onChange={(e) => set('summary', e.target.value)}
-          />
-        </Field>
+        <p className="hint" style={{ gridColumn: 'span 2' }}>
+          The executive summary is written on the Report tab, where it is the report’s first
+          section.
+        </p>
       </div>
     </Modal>
   );

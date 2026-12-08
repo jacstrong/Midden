@@ -12,6 +12,10 @@ import type {
   EventFields,
   Host,
   HostFields,
+  ReportDraft,
+  ReportLayout,
+  ReportSection,
+  ReportSectionFields,
   ScanFields,
   ScanMeta,
 } from '../domain/types.js';
@@ -26,6 +30,11 @@ import {
   ScanMetaSchema,
   ScanPatchSchema,
   AttachmentPatchSchema,
+  ReportDraftSchema,
+  ReportKeySchema,
+  ReportLayoutSchema,
+  ReportSectionPatchSchema,
+  ReportSectionSchema,
 } from '../domain/schemas.js';
 
 export const MAX_BATCH = 5000;
@@ -49,6 +58,12 @@ export type Op =
   | { type: 'attachment.add'; att: AttachmentMeta }
   | { type: 'attachment.set'; id: string; patch: Patch<AttachmentFields> }
   | { type: 'attachment.remove'; id: string }
+  | { type: 'report.section.add'; section: ReportSection }
+  | { type: 'report.section.set'; id: string; patch: Patch<ReportSectionFields> }
+  | { type: 'report.section.remove'; id: string }
+  | { type: 'report.layout.set'; layout: ReportLayout | null }
+  /** Mark report text as an agent draft, or (null) accept it. Section key: `summary` or an id. */
+  | { type: 'report.draft.set'; key: string; draft: ReportDraft | null }
   | { type: 'batch'; ops: Op[] }
   | { type: 'op.revert'; targetSeq: number; inverse: Op };
 
@@ -78,6 +93,15 @@ export const OpSchema: z.ZodType<Op> = z.lazy(() =>
     z.object({ type: z.literal('attachment.add'), att: AttachmentMetaSchema }),
     z.object({ type: z.literal('attachment.set'), id, patch: AttachmentPatchSchema }),
     z.object({ type: z.literal('attachment.remove'), id }),
+    z.object({ type: z.literal('report.section.add'), section: ReportSectionSchema }),
+    z.object({ type: z.literal('report.section.set'), id, patch: ReportSectionPatchSchema }),
+    z.object({ type: z.literal('report.section.remove'), id }),
+    z.object({ type: z.literal('report.layout.set'), layout: ReportLayoutSchema.nullable() }),
+    z.object({
+      type: z.literal('report.draft.set'),
+      key: ReportKeySchema,
+      draft: ReportDraftSchema.nullable(),
+    }),
     z.object({ type: z.literal('batch'), ops: z.array(OpSchema) }),
     z.object({
       type: z.literal('op.revert'),
@@ -112,6 +136,14 @@ export function touchedFields(op: Op): string[] {
       return definedKeys(op.patch).map((k) => `${op.id}/${k}`);
     case 'attachment.set':
       return definedKeys(op.patch).map((k) => `${op.id}/${k}`);
+    case 'report.section.set':
+      return definedKeys(op.patch).map((k) => `${op.id}/${k}`);
+    case 'report.section.add':
+      return [`${op.section.id}/*`];
+    case 'report.layout.set':
+      return ['report/layout'];
+    case 'report.draft.set':
+      return [`draft/${op.key}`];
     case 'host.add':
       return [`${op.host.id}/*`];
     case 'event.add':
@@ -124,6 +156,7 @@ export function touchedFields(op: Op): string[] {
     case 'event.remove':
     case 'scan.remove':
     case 'attachment.remove':
+    case 'report.section.remove':
       return [`${op.id}/*`];
     case 'link.set':
     case 'link.remove':

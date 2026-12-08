@@ -50,5 +50,11 @@ export * from './views/display.js';
 export * from './views/derive.js';
 export * from './views/graph.js';
 export * from './report/report.js';
+export * from './report/layout.js';
+export * from './report/templates.js';
+export * from './report/refs.js';
+export * from './report/drafts.js';
 export * from './terrain/aggregate.js';
 export * from './terrain/maplayout.js';
+
+export * from './zip/crc32.js';

@@ -1,0 +1,522 @@
+/*
+ * The print copy of the report (#print-root). On screen it is never shown. When printing with
+ * it mounted, everything else on the page is hidden and the document grows to its full
+ * height, so every page prints, not just the first screen of the app.
+ *
+ * Layout rules are shared; colours come from the theme class: .print-paper (black on white)
+ * or .print-cyber (the app's dark theme).
+ */
+.print-root {
+  display: none;
+}
+
+@media print {
+  html.has-print-root,
+  html.has-print-root body {
+    height: auto;
+    overflow: visible;
+  }
+  html.has-print-root body > *:not(#print-root) {
+    display: none !important;
+  }
+  html.has-print-root .print-root {
+    display: block;
+  }
+  /*
+   * The page, margins included, takes the theme's background rather than the app's. The app
+   * declares a dark color-scheme, which Chromium uses to fill the page margins, so paper has
+   * to switch it back to light.
+   */
+  html[data-print-style='paper'] {
+    color-scheme: light;
+  }
+  html[data-print-style='paper'],
+  html[data-print-style='paper'] body {
+    background: #fff;
+    background-image: none;
+  }
+  /* Cyberpunk: the void, edge to edge, with the app's faint grid. */
+  html[data-print-style='cyber'] {
+    color-scheme: dark;
+    background-color: #06080e;
+    background-image:
+      linear-gradient(rgba(34, 232, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34, 232, 255, 0.035) 1px, transparent 1px);
+    background-size: 8mm 8mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  html[data-print-style='cyber'] body {
+    background: transparent;
+  }
+  html[data-print-style='cyber'] .print-root {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* ---------- the Download PDF dialog ---------- */
+.pdf-choice {
+  border: 0;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.pdf-choice legend {
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-bottom: 8px;
+}
+.pdf-styles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pdf-style {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  grid-template-rows: auto 1fr;
+  column-gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.pdf-style.on {
+  border-color: var(--cy);
+  background: rgba(34, 232, 255, 0.05);
+}
+.pdf-style:focus-within {
+  outline: 1px solid var(--cy);
+  outline-offset: 2px;
+}
+.pdf-style input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.pdf-swatch {
+  grid-row: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 54px;
+  height: 70px;
+  padding: 9px 7px;
+  border: 1px solid var(--line2);
+}
+.pdf-swatch i {
+  display: block;
+  height: 3px;
+}
+.pdf-swatch i:first-child {
+  height: 5px;
+  width: 70%;
+}
+.pdf-swatch i:nth-child(3) {
+  width: 80%;
+}
+.pdf-swatch-cyber {
+  background: #06080e;
+}
+.pdf-swatch-cyber i {
+  background: rgba(195, 212, 230, 0.45);
+}
+.pdf-swatch-cyber i:first-child {
+  background: var(--cy);
+  box-shadow: 0 0 4px var(--cy);
+}
+.pdf-swatch-cyber i:nth-child(2) {
+  background: var(--mg);
+  width: 45%;
+}
+.pdf-swatch-paper {
+  background: #fff;
+}
+.pdf-swatch-paper i {
+  background: #9a9a9a;
+}
+.pdf-swatch-paper i:first-child {
+  background: #111;
+}
+.pdf-style-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+.pdf-style-detail {
+  font-size: 11.5px;
+  color: var(--dim);
+  line-height: 1.4;
+}
+.pdf-sizes {
+  display: flex;
+  gap: 18px;
+}
+.pdf-next {
+  margin: 4px 0 0;
+}
+
+.pdf-drafts {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--mg);
+  background: rgba(255, 46, 136, 0.06);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* ---------- layout (both themes) ---------- */
+.print-root .print-report {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 10.5pt;
+  line-height: 1.5;
+}
+.print-root .print-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 200mm;
+  break-after: page;
+}
+.print-root .print-kicker {
+  font-family: var(--mono);
+  font-size: 9pt;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  margin: 0 0 6mm;
+}
+.print-root .print-cover h1 {
+  font-size: 24pt;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  border: 0;
+  margin: 0 0 3mm;
+  padding: 0;
+}
+.print-root .print-number {
+  font-family: var(--mono);
+  font-size: 13pt;
+  letter-spacing: 0.12em;
+  margin: 0 0 10mm;
+}
+.print-root .print-classification {
+  align-self: flex-start;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 12pt;
+  letter-spacing: 0.08em;
+  padding: 2mm 4mm;
+  margin: 0 0 12mm;
+  border: 1px solid currentColor;
+}
+/* TLP labels are always their colour on black, as the standard prescribes. */
+.print-root .print-classification.tlp {
+  background: #000;
+  border-color: #000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.print-root .print-cover-meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2mm 8mm;
+  margin: 0;
+  font-size: 10pt;
+}
+.print-root .print-cover-meta dt {
+  font-family: var(--mono);
+  font-size: 8pt;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.print-root .print-cover-meta dd {
+  margin: 0;
+}
+.print-root .print-contents {
+  break-after: page;
+}
+.print-root .print-contents ol {
+  margin: 0;
+  padding-left: 7mm;
+  font-size: 11pt;
+  line-height: 2;
+}
+.print-root .print-contents a {
+  text-decoration: none;
+  color: inherit;
+}
+.print-root .print-section {
+  margin: 0 0 8mm;
+}
+.print-root h2 {
+  font-size: 11pt;
+  margin: 0 0 3mm;
+  padding-bottom: 1.5mm;
+  break-after: avoid;
+}
+.print-root h3,
+.print-root h4 {
+  break-after: avoid;
+}
+.print-root .print-section-n {
+  opacity: 0.6;
+}
+.print-root table {
+  font-size: 8.5pt;
+}
+/* Host names are short; keep them on one line rather than breaking at each hyphen. */
+.print-root [data-print-section='timeline'] td:nth-child(2),
+.print-root [data-print-section='hosts'] td:first-child {
+  white-space: nowrap;
+}
+.print-root thead {
+  display: table-header-group;
+}
+.print-root tr,
+.print-root .md-figure,
+.print-root pre,
+.print-root blockquote {
+  break-inside: avoid;
+}
+.print-root .md .md-figure {
+  margin: 3mm 0;
+}
+.print-root .md .md-img {
+  display: block;
+  max-width: 100%;
+  max-height: 180mm;
+  border: 0;
+  padding: 0;
+}
+.print-root .md .md-ref {
+  border-bottom: 0;
+  font-weight: 600;
+}
+.print-root .md .md-ref.deleted {
+  font-weight: inherit;
+}
+
+/* ---------- print-friendly theme ---------- */
+.print-paper {
+  --cy: #00606e;
+  --mg: #a3134f;
+  --am: #7a4f00;
+  --vi: #5b2fb3;
+  --gr: #1d7a3e;
+  --rd: #b3141f;
+  --ink: #111;
+  --dim: #555;
+  --dimmer: #777;
+  --line: #ccc;
+  --line2: #999;
+  color: #111;
+  background: #fff;
+}
+.print-paper .print-report,
+.print-paper .print-report p,
+.print-paper .md blockquote,
+.print-paper .md li {
+  color: #111;
+}
+.print-paper h1,
+.print-paper h2,
+.print-paper h3 {
+  color: #000;
+}
+.print-paper h2 {
+  border-bottom: 1px solid #000;
+}
+.print-paper .print-kicker,
+.print-paper .print-number,
+.print-paper .print-cover-meta dt {
+  color: #444;
+}
+.print-paper th {
+  background: #eee;
+  color: #333;
+  border-color: #bbb;
+}
+.print-paper td {
+  border-color: #ccc;
+  color: #111;
+}
+.print-paper code,
+.print-paper .md pre {
+  background: #f2f2f2;
+  color: #111;
+}
+.print-paper .md .md-caption,
+.print-paper .md .md-file,
+.print-paper .md .md-image-missing {
+  color: #444;
+}
+
+/* ---------- Firefox ---------- */
+/*
+ * Firefox leaves the page margin unpainted and has no @page margin boxes, so pageCss sets its
+ * page margin to 0. The copy pads itself instead, on every page (box-decoration-break), and
+ * repeats a banner and footer as fixed elements, which Firefox prints on every page.
+ */
+.print-running {
+  display: none;
+}
+@media print {
+  @supports (-moz-appearance: none) {
+    html.has-print-root .print-root {
+      padding: 18mm 15mm;
+      box-decoration-break: clone;
+    }
+    html.has-print-root .print-running {
+      display: block;
+      position: fixed;
+      left: 15mm;
+      right: 15mm;
+      font-family: var(--mono);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    html.has-print-root .print-running-top {
+      top: 7mm;
+      text-align: center;
+      font-size: 8.5pt;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+    html.has-print-root .print-running-banner.tlp {
+      background: #000;
+      padding: 0.6mm 3mm;
+    }
+    html.has-print-root .print-running-bottom {
+      bottom: 8mm;
+      padding-top: 1mm;
+      font-size: 7.5pt;
+      color: #555;
+      border-top: 0.5pt solid #999;
+    }
+    html.has-print-root .print-cyber .print-running-top {
+      color: var(--cy);
+    }
+    html.has-print-root .print-cyber .print-running-bottom {
+      color: #768ca3;
+      border-top-color: rgba(34, 232, 255, 0.45);
+    }
+  }
+}
+
+/* ---------- cyberpunk theme ---------- */
+.print-cyber {
+  color: var(--ink);
+}
+.print-cyber .print-report p,
+.print-cyber .md li {
+  color: #d3e2f0;
+}
+/* Glows (text-shadow, box-shadow) are left out: PDF engines rasterise them into solid blocks. */
+.print-cyber .print-cover::before {
+  content: '';
+  display: block;
+  width: 60mm;
+  height: 1.2mm;
+  margin-bottom: 8mm;
+  background: linear-gradient(90deg, var(--cy), var(--mg));
+}
+.print-cyber .print-kicker {
+  color: var(--mg);
+}
+.print-cyber .print-cover h1 {
+  color: var(--cy);
+  font-size: 30pt;
+}
+.print-cyber .print-number {
+  color: var(--am);
+}
+.print-cyber .print-classification:not(.tlp) {
+  color: var(--cy);
+}
+.print-cyber .print-classification.tlp {
+  border: 1px solid currentColor;
+}
+.print-cyber .print-cover-meta dt {
+  color: var(--dimmer);
+}
+.print-cyber .print-cover-meta dd {
+  color: var(--ink);
+}
+.print-cyber .print-contents h2 {
+  color: var(--mg);
+}
+.print-cyber .print-contents li::marker {
+  color: var(--cy);
+  font-family: var(--mono);
+}
+.print-cyber .print-contents a {
+  color: var(--ink);
+}
+.print-cyber h2 {
+  color: var(--cy);
+  border-bottom: 0;
+  background-image: linear-gradient(90deg, var(--cy), rgba(255, 46, 136, 0.7) 45%, transparent);
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  background-position: bottom left;
+}
+.print-cyber .print-section-n {
+  color: var(--mg);
+  opacity: 1;
+}
+.print-cyber h3 {
+  color: var(--am);
+}
+.print-cyber th {
+  background: #0b1220;
+  color: var(--dim);
+  border-color: rgba(34, 232, 255, 0.25);
+}
+.print-cyber td {
+  border-color: rgba(120, 200, 255, 0.14);
+  color: #d3e2f0;
+}
+.print-cyber code,
+.print-cyber .md pre {
+  background: #04070d;
+  color: #9fe8ff;
+}
+.print-cyber .md blockquote {
+  border-left-color: var(--mg);
+  color: var(--dim);
+}
+.print-cyber .md .md-ref {
+  color: var(--cy);
+}
+.print-cyber .md .md-img {
+  border: 1px solid rgba(34, 232, 255, 0.35);
+}
+.print-cyber .md .md-caption,
+.print-cyber .md .md-file {
+  color: var(--dim);
+}
+
+/* ---------- agent drafts ---------- */
+/* Opens a section an agent wrote and nobody accepted, so it can't pass as reviewed. */
+.print-draft-note {
+  margin: 0 0 3mm;
+  padding: 1.5mm 3mm;
+  border: 0.75pt solid #b0004f;
+  color: #b0004f;
+  font-family: var(--mono);
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  break-after: avoid;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.print-cyber .print-draft-note {
+  border-color: var(--mg);
+  color: var(--mg);
+  background: rgba(255, 46, 136, 0.08);
+}

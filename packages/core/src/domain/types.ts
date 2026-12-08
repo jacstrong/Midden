@@ -100,7 +100,11 @@ export interface Link {
   ip: string;
 }
 
-export type AttachmentTarget = { kind: 'event' | 'host'; id: string };
+/**
+ * What a file is attached to. A `section` target is a written report section's id, or
+ * `summary` for the case summary: the images an analyst pasted into that text.
+ */
+export type AttachmentTarget = { kind: 'event' | 'host' | 'section'; id: string };
 
 export interface AttachmentMeta {
   id: string;
@@ -125,6 +129,57 @@ export interface AttachmentMeta {
 }
 export type AttachmentFields = Omit<AttachmentMeta, 'id'>;
 
+/** An analyst-written report section. The body is Markdown. */
+export interface ReportSection {
+  id: string;
+  title: string;
+  body: string;
+  /** Id of the template the section was started from, '' when started blank. */
+  template: string;
+}
+export type ReportSectionFields = Omit<ReportSection, 'id'>;
+
+/**
+ * Sections the report generates from case data, plus `summary`, which is written but stored
+ * in `case.summary` so v1 files and old op logs keep working unchanged.
+ */
+export const REPORT_BUILTIN_KEYS = [
+  'summary',
+  'overview',
+  'key-events',
+  'hosts',
+  'timeline',
+  'iocs',
+  'attack',
+] as const;
+export type ReportBuiltinKey = (typeof REPORT_BUILTIN_KEYS)[number];
+
+export interface ReportLayout {
+  /** Section keys in display order: built-in keys and written section ids. */
+  order: string[];
+  /** Keys left out of the report. */
+  hidden: string[];
+}
+
+/**
+ * Report text an API token wrote, which nobody has accepted yet. The server sets it; only a
+ * person can clear it (Accept).
+ */
+export interface ReportDraft {
+  /** The actor as History names it, e.g. `Ann via triage-bot`. */
+  by: string;
+  /** ISO time of the token's latest change to the section. */
+  at: string;
+}
+
+export interface ReportState {
+  sections: Record<string, ReportSection>;
+  /** Null until someone reorders or hides a section: the default order applies. */
+  layout: ReportLayout | null;
+  /** Agent drafts by section key: `summary` or a written section's id. */
+  drafts: Record<string, ReportDraft>;
+}
+
 export interface CaseState {
   case: CaseMeta;
   hosts: Record<string, Host>;
@@ -133,6 +188,7 @@ export interface CaseState {
   /** Keyed by `linkKey(hostId, ip)`. */
   links: Record<string, Link>;
   attachments: Record<string, AttachmentMeta>;
+  report: ReportState;
 }
 
 export const linkKey = (hostId: string, ip: string): string => `${hostId}|${ip}`;

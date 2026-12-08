@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -112,6 +113,50 @@ test.describe('standalone single-file build', () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByTestId('st-events')).toHaveText('14');
+  });
+
+  test('exports the open case as an archive from the menu, with no network', async ({ page }) => {
+    const external = await open(page);
+    await page.getByTestId('load-demo').click();
+    await page.getByTestId('btn-menu').click();
+    await page.getByTestId('menu-archive').click();
+    const dialog = page.getByRole('dialog', { name: 'Export case archive' });
+    await expect(dialog.getByTestId('archive-contents')).toContainText('14 events');
+    await expect(dialog.getByTestId('archive-dangerous')).toHaveCount(0);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByTestId('archive-go').click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.zip$/);
+    const dir = mkdtempSync(join(tmpdir(), 'midden-archive-'));
+    const zipPath = join(dir, 'archive.zip');
+    await download.saveAs(zipPath);
+    expect(execFileSync('unzip', ['-t', zipPath], { encoding: 'utf8' })).toContain(
+      'No errors detected',
+    );
+    execFileSync('unzip', ['-q', zipPath, '-d', join(dir, 'out')]);
+    const [folder] = readdirSync(join(dir, 'out'));
+    const root = join(dir, 'out', folder!);
+    expect(readdirSync(root).sort()).toEqual([
+      'README.txt',
+      'SHA256SUMS',
+      'case.json',
+      'index.html',
+      'indicators.csv',
+      'timeline.csv',
+    ]);
+    const file = JSON.parse(readFileSync(join(root, 'case.json'), 'utf8'));
+    expect(file.events).toHaveLength(14);
+    expect(external).toEqual([]);
+
+    // The page opens from disk and its report links lead to the host they name.
+    await page.goto(pathToFileURL(join(root, 'index.html')).href);
+    const ref = page.locator('a.md-ref[data-ref-kind="host"]').first();
+    const label = (await ref.innerText()).trim();
+    await ref.click();
+    await expect(page).toHaveURL(/#host-/);
+    const id = decodeURIComponent(new URL(page.url()).hash.slice(1));
+    await expect(page.locator(`[id="${id}"] h3`)).toHaveText(label);
   });
 
   test('saves a case file, reopens it, and merges a v1 prototype export', async ({

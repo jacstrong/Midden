@@ -13,28 +13,16 @@
  * upload cap is far below that.
  */
 import { randomBytes } from 'node:crypto';
+import { CRC32_START, crc32, crc32Final, crc32Update, crcByte } from '@midden/core';
 import { Readable } from 'node:stream';
 
-const CRC_TABLE = new Uint32Array(256);
-for (let n = 0; n < 256; n++) {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  CRC_TABLE[n] = c >>> 0;
-}
-const crcByte = (crc: number, byte: number): number =>
-  (CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8)) >>> 0;
-
-export function crc32(data: Uint8Array, seed = 0): number {
-  let crc = ~seed >>> 0;
-  for (const b of data) crc = crcByte(crc, b);
-  return ~crc >>> 0;
-}
+export { crc32 };
 
 /** Streaming CRC-32 over an async byte source. */
 export async function crc32Of(source: AsyncIterable<Uint8Array>): Promise<number> {
-  let crc = 0xffffffff;
-  for await (const chunk of source) for (const b of chunk) crc = crcByte(crc, b);
-  return ~crc >>> 0;
+  let crc = CRC32_START;
+  for await (const chunk of source) crc = crc32Update(crc, chunk);
+  return crc32Final(crc);
 }
 
 /** PKWARE traditional encryption, APPNOTE 6.1. The key stream depends on the plaintext seen so far. */

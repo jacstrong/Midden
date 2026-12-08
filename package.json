@@ -32,6 +32,7 @@
     "load": "pnpm build && pnpm --filter @midden/server load",
     "ci": "bash scripts/ci-test.sh",
     "check:native": "scripts/check-no-native.sh",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "check:nmap": "node --no-warnings=ExperimentalWarning scripts/check-nmap-commands.ts",
     "docs:api": "node --no-warnings --experimental-transform-types --import ./scripts/dev-ts.mjs scripts/gen-api-docs.ts",
     "site:dev": "pnpm --filter @midden/website dev",

@@ -261,6 +261,46 @@ describe('attachment routes', () => {
     expect(dl.headers['content-disposition']).toBe('attachment; filename="evidence.png.zip"');
   });
 
+  it('attaches images to the summary and to written report sections, but not missing ones', async () => {
+    const toSummary = await upload(
+      ann,
+      { name: 'beacon.png', content: PNG },
+      { targetKind: 'section', targetId: 'summary' },
+    );
+    expect(toSummary.statusCode).toBe(201);
+    expect(toSummary.json().attachment.target).toEqual({ kind: 'section', id: 'summary' });
+
+    const missing = await upload(
+      ann,
+      { name: 'beacon.png', content: PNG },
+      { targetKind: 'section', targetId: 'sec_rc' },
+    );
+    expect(missing.statusCode).toBe(404);
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/cases/${caseId}/ops`,
+      ...as(ann),
+      payload: {
+        op: {
+          type: 'report.section.add',
+          section: { id: 'sec_rc', title: 'Root cause', body: '', template: '' },
+        },
+      },
+    });
+    const toSection = await upload(
+      ann,
+      { name: 'chain.png', content: PNG },
+      { targetKind: 'section', targetId: 'sec_rc' },
+    );
+    expect(toSection.statusCode).toBe(201);
+    const row = app.db.get<{ target_kind: string; target_id: string }>(
+      'SELECT target_kind, target_id FROM attachments WHERE id = ?',
+      toSection.json().attachment.id,
+    );
+    expect(row).toEqual({ target_kind: 'section', target_id: 'sec_rc' });
+  });
+
   it('rejects viewers, unknown targets, empty files, and enforces the case quota', async () => {
     expect((await upload(vic, { name: 'a.png', content: PNG })).statusCode).toBe(403);
     expect(
