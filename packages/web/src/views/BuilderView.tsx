@@ -170,7 +170,7 @@ export function BuilderView() {
                       style={{ marginTop: 8 }}
                       onClick={() =>
                         sourceScan &&
-                        void downloadTargets(sourceScan.id, TARGETS_FILE.replace('.txt', ''))
+                        void downloadTargets(sourceScan.id, sourceScan.name, TARGETS_FILE)
                       }
                       data-testid="builder-download-targets"
                       key={terrainVersion}

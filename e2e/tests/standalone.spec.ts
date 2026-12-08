@@ -297,6 +297,8 @@ test.describe('standalone single-file build', () => {
       page.waitForEvent('download'),
       page.getByTestId('builder-download-targets').click(),
     ]);
+    // the file must have the name the command reads with -iL
+    expect(download.suggestedFilename()).toBe('alive.txt');
     const dir = mkdtempSync(join(tmpdir(), 'midden-builder-'));
     const saved = join(dir, download.suggestedFilename());
     await download.saveAs(saved);
