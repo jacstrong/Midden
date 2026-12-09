@@ -1643,7 +1643,7 @@
           "History"
         ],
         "summary": "The operation log",
-        "description": "The audit trail of every change. Add `format=csv` to download it as a CSV.",
+        "description": "The audit trail of every change. Without a cursor, returns the oldest page; pass `before` to page back from the newest. Add `format=csv` to download every change as a CSV, oldest first (`limit` and `before` are ignored).",
         "operationId": "get_cases_id_ops",
         "x-midden-token": "read",
         "security": [
