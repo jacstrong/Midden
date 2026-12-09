@@ -3,8 +3,9 @@ import type { CaseState, Event } from '../domain/types.js';
 import { toEpoch } from '../time/time.js';
 import { fmtDate, type TzMode } from './display.js';
 import { laneList, laneMeta, UNASSIGNED_LANE, type LaneMeta } from './derive.js';
+import { groupHosts, hostActivity, type HostOrder } from './hostGroups.js';
 
-export const G = { PAD: 32, LW: 46, ROW: 52, MIN: 38, TOP: 48, DAY: 34, R: 6 } as const;
+export const G = { PAD: 32, LW: 46, ROW: 52, MIN: 38, TOP: 48, DAY: 34, R: 6, GAP: 34 } as const;
 
 export type GraphMode = 'seq' | 'time';
 
@@ -13,6 +14,8 @@ export interface GraphOptions {
   tz: TzMode;
   laneAll: boolean;
   selectedId?: string | null | undefined;
+  /** Lane order and grouping. Omitted: one group, lanes in the order hosts were first reached. */
+  order?: HostOrder | undefined;
 }
 
 export interface GraphLane {
@@ -21,6 +24,16 @@ export interface GraphLane {
   meta: LaneMeta;
   /** y extent of the active spine, or null when the lane has no events. */
   spine: [number, number] | null;
+}
+
+/** A band of adjacent lanes that share a group (subnet, criticality or status). */
+export interface GraphLaneGroup {
+  key: string;
+  label: string;
+  color: string | null;
+  /** x of the group's first and last lane. */
+  x0: number;
+  x1: number;
 }
 
 export interface GraphNode {
@@ -48,6 +61,8 @@ export interface DayBreak {
 
 export interface GraphLayout {
   lanes: GraphLane[];
+  /** Empty when the lanes are not grouped. */
+  groups: GraphLaneGroup[];
   nodes: GraphNode[];
   pivots: GraphPivot[];
   breaks: DayBreak[];
@@ -97,11 +112,26 @@ export function layoutBranchGraph(
   opts: GraphOptions,
   tacticColor: (e: Event) => string | null,
 ): GraphLayout {
-  const laneKeys = laneList(events, state.hosts, opts.laneAll);
+  const reached = laneList(events, state.hosts, opts.laneAll);
+  const order = opts.order ?? { sort: 'first', group: 'none', bits: 24 };
+  // A lane cannot repeat, so a host in several subnets sits in its first address's subnet.
+  const banded = groupHosts(state, reached, order, hostActivity(events), 'first');
+  const laneKeys = banded.flatMap((g) => g.ids);
   const lx = new Map<string, number>();
-  laneKeys.forEach((k, i) => lx.set(k, G.PAD + i * G.LW));
+  const groups: GraphLaneGroup[] = [];
+  let x = G.PAD;
+  banded.forEach((g, gi) => {
+    if (gi > 0) x += G.GAP;
+    const x0 = x;
+    for (const k of g.ids) {
+      lx.set(k, x);
+      x += G.LW;
+    }
+    if (order.group !== 'none')
+      groups.push({ key: g.key, label: g.label, color: g.color, x0, x1: x - G.LW });
+  });
   const { ys, breaks } = layoutY(events, opts.mode, opts.tz);
-  const width = G.PAD + laneKeys.length * G.LW + 10;
+  const width = x + 10;
   const height = ys.length ? ys[ys.length - 1]! + 70 : 520;
 
   const laneEvents = new Map<string, number[]>();
@@ -155,5 +185,5 @@ export function layoutBranchGraph(
     });
   });
 
-  return { lanes, nodes, pivots, breaks, rowsY: ys, width, height };
+  return { lanes, groups, nodes, pivots, breaks, rowsY: ys, width, height };
 }

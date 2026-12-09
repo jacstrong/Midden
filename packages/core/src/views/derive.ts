@@ -3,12 +3,14 @@ import type { CaseState, Event, Host } from '../domain/types.js';
 import { LANE_COLORS, TACTIC_BY_ID, TECHNIQUE_NAME } from '../domain/reference.js';
 import { parseTimestamp, toEpoch } from '../time/time.js';
 import { sortedEvents } from '../codec/casefile.js';
+import { resolveHostPicks } from './hostGroups.js';
 
 export interface Filters {
   q: string;
-  host: string;
-  user: string;
-  tactic: string;
+  /** Host ids and host-group tokens (`net:…`, `crit:…`, `status:…`); an event matches any. */
+  hosts: string[];
+  users: string[];
+  tactics: string[];
   conf: string[];
   flags: Array<'key' | 'pivot' | 'linked'>;
   from: string;
@@ -16,15 +18,15 @@ export interface Filters {
 }
 
 export function defaultFilters(): Filters {
-  return { q: '', host: '', user: '', tactic: '', conf: [], flags: [], from: '', to: '' };
+  return { q: '', hosts: [], users: [], tactics: [], conf: [], flags: [], from: '', to: '' };
 }
 
 export function isFilterActive(f: Filters): boolean {
   return !!(
     f.q ||
-    f.host ||
-    f.user ||
-    f.tactic ||
+    f.hosts.length ||
+    f.users.length ||
+    f.tactics.length ||
     f.conf.length ||
     f.flags.length ||
     f.from ||
@@ -69,10 +71,13 @@ export function filterEvents(
   const to = f.to
     ? toEpochOrNaN(parseTimestamp(f.to.length <= 10 ? f.to + ' 23:59:59' : f.to, 0))
     : NaN;
+  // OR within a filter, AND across filters. A host pick matches the event's host or its
+  // pivot source.
+  const hosts = resolveHostPicks(state, f.hosts);
   return events.filter((e) => {
-    if (f.host && e.hostId !== f.host && e.srcHostId !== f.host) return false;
-    if (f.user && (e.user || '') !== f.user) return false;
-    if (f.tactic && e.tactic !== f.tactic) return false;
+    if (hosts && !hosts.has(e.hostId) && !(e.srcHostId && hosts.has(e.srcHostId))) return false;
+    if (f.users.length && !f.users.includes(e.user || '')) return false;
+    if (f.tactics.length && !f.tactics.includes(e.tactic)) return false;
     if (f.conf.length && !f.conf.includes(e.conf || '')) return false;
     if (f.flags.includes('key') && !e.key) return false;
     if (f.flags.includes('pivot') && !isPivot(e)) return false;
