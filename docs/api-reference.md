@@ -667,7 +667,7 @@ List attachments.
 
 ### `POST /api/cases/{id}/attachments`
 
-Attach a file to an event or host.
+Attach a file to an event, host or report section.
 
 **Access:** A write token, or a session.
 
@@ -676,8 +676,8 @@ Attach a file to an event or host.
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `file` | file | yes | The file. |
-| `targetKind` | string | yes | `event` or `host`. |
-| `targetId` | string | yes | The id of that event or host. |
+| `targetKind` | string | yes | `event`, `host` or `section`. |
+| `targetId` | string | yes | The id of that event or host, or of a written report section (`summary` for the case summary). |
 | `note` | string |  | An analyst note. |
 | `dangerous` | string |  | Set to `1` to flag the file as dangerous yourself. |
 
@@ -1579,7 +1579,7 @@ The last 50, newest first. Failed sends are retried after 30 s, 2 min, 10 min, 3
 
 One change to a case. The `type` field picks the shape; see `OpSchema` in [`packages/core/src/ops/ops.ts`](../packages/core/src/ops/ops.ts) and the `Op` schema in `/api/openapi.json`.
 
-`noop`, `case.set`, `host.add`, `host.set`, `host.remove`, `event.add`, `event.set`, `event.remove`, `scan.add`, `scan.set`, `scan.remove`, `link.set`, `link.remove`, `attachment.add`, `attachment.set`, `attachment.remove`, `batch`, `op.revert`
+`noop`, `case.set`, `host.add`, `host.set`, `host.remove`, `event.add`, `event.set`, `event.remove`, `scan.add`, `scan.set`, `scan.remove`, `link.set`, `link.remove`, `attachment.add`, `attachment.set`, `attachment.remove`, `report.section.add`, `report.section.set`, `report.section.remove`, `report.layout.set`, `report.draft.set`, `batch`, `op.revert`
 
 ### CaseState
 
@@ -1591,6 +1591,7 @@ One change to a case. The `type` field picks the shape; see `OpSchema` in [`pack
 | `scans` | map to [ScanMeta](#scanmeta) | yes |  |
 | `links` | map to object | yes |  |
 | `attachments` | map to [AttachmentMeta](#attachmentmeta) | yes |  |
+| `report` | object | yes |  |
 
 ### Event
 

@@ -1,54 +1,10 @@
 import { useEffect, useState } from 'react';
-import { definedKeys, type Op } from '@midden/core';
+import { type Op } from '@midden/core';
+import { describeOp as describe } from './historyText';
 import { api, ApiError, type OpHistoryItem } from '../lib/api';
 import { useCaseStore } from '../store/useCaseStore';
 import { useUiStore } from '../store/useUiStore';
 import { toast } from '../store/useToasts';
-
-function describe(op: Op, state: ReturnType<typeof useCaseStore.getState>['state']): string {
-  const hostName = (id: string): string => state.hosts[id]?.name ?? id;
-  const eventName = (id: string): string =>
-    state.events[id]?.activity || state.events[id]?.indicator || id;
-  const attachmentName = (id: string): string => state.attachments[id]?.name ?? id;
-  switch (op.type) {
-    case 'case.set':
-      return `Case details: ${definedKeys(op.patch).join(', ')}`;
-    case 'host.add':
-      return `Added host ${op.host.name}`;
-    case 'host.set':
-      return `Host ${hostName(op.id)}: ${definedKeys(op.patch).join(', ')}`;
-    case 'host.remove':
-      return `Removed host ${hostName(op.id)}`;
-    case 'event.add':
-      return `Added event "${(op.event.activity || op.event.indicator || '').slice(0, 60)}"`;
-    case 'event.set':
-      return `Event "${eventName(op.id).slice(0, 40)}": ${definedKeys(op.patch).join(', ')}`;
-    case 'event.remove':
-      return `Removed event ${eventName(op.id).slice(0, 40)}`;
-    case 'scan.add':
-      return `Added scan ${op.scan.name}`;
-    case 'scan.set':
-      return `Scan ${op.id}: ${definedKeys(op.patch).join(', ')}`;
-    case 'scan.remove':
-      return `Removed scan ${op.id}`;
-    case 'link.set':
-      return `Linked ${hostName(op.hostId)} to ${op.ip}`;
-    case 'link.remove':
-      return `Unlinked ${hostName(op.hostId)} from ${op.ip}`;
-    case 'attachment.add':
-      return `Attached ${op.att.name}`;
-    case 'attachment.set':
-      return `Attachment ${attachmentName(op.id)}: ${definedKeys(op.patch).join(', ')}`;
-    case 'attachment.remove':
-      return `Removed attachment ${op.id}`;
-    case 'batch':
-      return `Batch of ${op.ops.length}: ${[...new Set(op.ops.map((o) => o.type))].join(', ')}`;
-    case 'op.revert':
-      return `Reverted change #${op.targetSeq}`;
-    case 'noop':
-      return 'No change';
-  }
-}
 
 function values(op: Op): Record<string, unknown> | null {
   if (
@@ -56,7 +12,8 @@ function values(op: Op): Record<string, unknown> | null {
     op.type === 'event.set' ||
     op.type === 'case.set' ||
     op.type === 'scan.set' ||
-    op.type === 'attachment.set'
+    op.type === 'attachment.set' ||
+    op.type === 'report.section.set'
   )
     return op.patch as Record<string, unknown>;
   return null;

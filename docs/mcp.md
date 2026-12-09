@@ -35,39 +35,41 @@ Midden uses the Streamable HTTP transport with a token in a header. It doesn't o
 
 **With any token:**
 
-| Tool               | What it does                                                                   |
-| ------------------ | ------------------------------------------------------------------------------ |
-| `list_cases`       | Lists the cases the token's owner can read.                                    |
-| `get_case`         | Gets a case's details, counts, summary and members.                            |
-| `list_events`      | Lists the timeline, filtered by text, severity, host or key.                   |
-| `get_event`        | Gets one event in full.                                                        |
-| `list_hosts`       | Lists the tracked hosts, filtered by text.                                     |
-| `get_host`         | Gets one host in full.                                                         |
-| `list_scans`       | Lists uploaded nmap scans.                                                     |
-| `list_scan_hosts`  | Pages through a scan's hosts, filtered by text, port or flag.                  |
-| `get_scan_host`    | Gets one scanned host with ports, scripts and traceroute.                      |
-| `list_attachments` | Lists evidence names, hashes and notes.                                        |
-| `get_history`      | Reads the audit log.                                                           |
-| `list_tasks`       | Lists tasks, filtered by assignee, team, run, case, category, overdue or text. |
-| `get_task`         | Gets one task with its comments, checklist and dependencies.                   |
-| `get_task_history` | Reads every change to a task.                                                  |
-| `list_runs`        | Lists runs (one hunt's copy of a playbook) with progress.                      |
-| `list_teams`       | Lists teams, their members and leads.                                          |
+| Tool               | What it does                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `list_cases`       | Lists the cases the token's owner can read.                                                                        |
+| `get_case`         | Gets a case's details, counts, summary, members and report sections, including which text is still an agent draft. |
+| `list_events`      | Lists the timeline, filtered by text, severity, host or key.                                                       |
+| `get_event`        | Gets one event in full.                                                                                            |
+| `list_hosts`       | Lists the tracked hosts, filtered by text.                                                                         |
+| `get_host`         | Gets one host in full.                                                                                             |
+| `list_scans`       | Lists uploaded nmap scans.                                                                                         |
+| `list_scan_hosts`  | Pages through a scan's hosts, filtered by text, port or flag.                                                      |
+| `get_scan_host`    | Gets one scanned host with ports, scripts and traceroute.                                                          |
+| `list_attachments` | Lists evidence names, hashes and notes.                                                                            |
+| `get_history`      | Reads the audit log.                                                                                               |
+| `list_tasks`       | Lists tasks, filtered by assignee, team, run, case, category, overdue or text.                                     |
+| `get_task`         | Gets one task with its comments, checklist and dependencies.                                                       |
+| `get_task_history` | Reads every change to a task.                                                                                      |
+| `list_runs`        | Lists runs (one hunt's copy of a playbook) with progress.                                                          |
+| `list_teams`       | Lists teams, their members and leads.                                                                              |
 
 **With a write token only:**
 
-| Tool                 | What it does                                                        |
-| -------------------- | ------------------------------------------------------------------- |
-| `add_event`          | Adds an event to the timeline.                                      |
-| `update_event`       | Changes fields on an event.                                         |
-| `add_host`           | Adds a host.                                                        |
-| `update_host`        | Changes fields on a host, such as status.                           |
-| `revert_change`      | Undoes one change from the history.                                 |
-| `create_task`        | Creates a task, optionally on a team, in a run or linked to a case. |
-| `update_task`        | Changes a task's fields, such as its status or due date.            |
-| `assign_task`        | Sets who one task is assigned to.                                   |
-| `comment_on_task`    | Comments on a task; `@username` notifies that person.               |
-| `set_checklist_item` | Ticks, unticks or rewords a checklist item.                         |
+| Tool                    | What it does                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `add_event`             | Adds an event to the timeline.                                                                         |
+| `update_event`          | Changes fields on an event.                                                                            |
+| `add_host`              | Adds a host.                                                                                           |
+| `update_host`           | Changes fields on a host, such as status.                                                              |
+| `revert_change`         | Undoes one change from the history.                                                                    |
+| `create_task`           | Creates a task, optionally on a team, in a run or linked to a case.                                    |
+| `update_task`           | Changes a task's fields, such as its status or due date.                                               |
+| `assign_task`           | Sets who one task is assigned to.                                                                      |
+| `comment_on_task`       | Comments on a task; `@username` notifies that person.                                                  |
+| `set_checklist_item`    | Ticks, unticks or rewords a checklist item.                                                            |
+| `add_report_section`    | Adds a written section to the report, at the end or after a given section, optionally from a template. |
+| `update_report_section` | Replaces the summary's text, or a section's heading or text.                                           |
 
 A read-only token isn't offered the write tools at all, and they're refused if it calls them anyway.
 
@@ -76,11 +78,23 @@ There are limits on purpose:
 - **An agent can't read file contents.** It sees attachment names and hashes, but never the bytes, so a flagged malware sample is never handed to one.
 - **An agent can't delete events, hosts or cases, or change who can see a case.** To undo its own work it appends a reversal, which stays in the history.
 - **An agent never has more access than the token's owner.** If that person can't see a restricted case, neither can their agent.
+- **What an agent writes in the report is a draft.** See [Writing the report](#writing-the-report).
 - **An agent can't accept risk.** There is no approval tool, and the server refuses to let any API token approve or reject a task, or bring back a decision by undoing an undo. The named approver does that in person, signed in. A task waiting on approval can't be marked done by an agent either.
 - **An agent assigns one task at a time.** Handing out many tasks at once is for team leads in the app.
 - **Tasks linked to a restricted case are hidden** from an agent whose owner can't read that case, the same as everywhere else.
 
 Every tool calls the same [API](api.md) as any other client, so these rules and the normal permission checks are enforced by the server rather than by the agent's good behaviour.
+
+## Writing the report
+
+An agent with a write token can draft the summary and report sections, for example a timeline narrative or a root cause from the events in the case. Everything it writes appears on the Report tab as an **agent draft**, with a badge naming the agent, until a person who can edit the report reads it and presses **Accept**. See [Agent drafts](report.md#agent-drafts).
+
+- **The server marks the text, not the agent.** Any report text written with an API token is marked, whether it comes through MCP or straight through the API, and no token can remove the mark. So an agent can't accept its own work, and neither can any other agent.
+- **Unaccepted drafts are marked in every download.** The PDF and the Markdown file open each one with "Agent draft by triage-bot, not yet reviewed", so a draft can't go out looking reviewed.
+- **An agent never overwrites an edit it hasn't seen.** `update_report_section` takes the text the agent last read, and changes nothing if someone has edited it since. The agent is told to read the text again.
+- **Links must lead somewhere.** Both tools refuse text with a `midden:` link to a host, event, indicator or file that isn't in the case.
+- **An agent can't delete, hide, reorder or add images.** Those are a person's calls. An agent can link to an image already in the case.
+- **Undo works as usual.** Reverting an agent's change in History restores the earlier text and removes its badge in one step.
 
 ## Before you give an agent write access
 
@@ -91,6 +105,7 @@ Midden tells agents to treat case data as data, in the server's instructions and
 What you can rely on is what the token allows, so:
 
 - **Default to read-only.** A misled read-only agent can give you a bad answer, but it can't change the case. It's still reading sensitive data, so think about where its output goes, especially if it also has tools that reach outside your network.
+- **Read agent drafts before you accept them.** The report is where an agent misled by planted text does the most harm, because it's the part of the case that goes to people outside the team: managers, customers, regulators. Look for claims the case doesn't support, and check where every link goes. **Accept** means a person has reviewed the text, so only press it once you have.
 - **Review what a write token does.** Everything it does shows in the case history under its name, such as `Ann via triage-bot`. Check that before relying on the case, and use **Revert** to undo anything wrong.
 - **Give each agent its own token**, with an expiry, so you can tell them apart and revoke one on its own.
 - **Be careful running agents on classified or sensitive cases.** The data goes wherever the agent's model runs. Using a hosted model means sending it case data, so check that this is allowed under your handling rules first.

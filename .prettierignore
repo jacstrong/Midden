@@ -11,3 +11,5 @@ docs/openapi.json
 docs/api-reference.md
 charts/midden/templates
 release
+# Generated report output pinned byte-for-byte by tests
+packages/core/fixtures/*.md

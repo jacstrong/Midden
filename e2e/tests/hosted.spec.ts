@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, BASE, ensureUser, signIn, userPage } from './helpers';
+import { ADMIN, BASE, ensureUser, H, signIn, userPage } from './helpers';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -332,6 +332,163 @@ test.describe('hosted collaboration', () => {
 
     await ann.context().close();
     await bob.context().close();
+  });
+
+  test('uploads an image into the report summary, which both analysts see and the .md names', async ({
+    browser,
+    browserName,
+  }) => {
+    const ann = await userPage(browser, 'ann', 'ann-password-123');
+    const bob = await userPage(browser, 'bob', 'bob-password-123');
+    await ann.locator('#ncName').fill('Report Images Case');
+    await ann.getByRole('button', { name: 'Create' }).click();
+    await expect(ann).toHaveURL(/#\/c\//);
+    await bob.goto(ann.url());
+
+    await ann.getByTestId('tab-report').click();
+    await ann.getByRole('button', { name: 'Start writing' }).click();
+    const summary = ann.getByTestId('report').locator('[data-section="summary"]');
+    await summary.hover();
+    await summary.getByRole('button', { name: 'Edit' }).click();
+    const editor = ann.getByTestId('section-editor');
+    const text = editor.getByLabel('Section text (Markdown)');
+    await text.fill('The beacon, as the EDR saw it:');
+    await editor.getByRole('button', { name: 'Insert an image' }).click();
+    const png = Buffer.from(
+      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6360000002000100' +
+        '05fe02fea7a3a0e40000000049454e44ae426082',
+      'hex',
+    );
+    await ann
+      .getByTestId('image-input')
+      .setInputFiles({ name: 'beacon.png', mimeType: 'image/png', buffer: png });
+    await expect(text).toHaveValue(
+      /^The beacon, as the EDR saw it:\n\n!\[beacon\.png\]\(midden:attachment\/att_[\w-]+\)$/,
+    );
+    await editor.getByTestId('section-save').click();
+    await expect(editor).toHaveCount(0);
+
+    // the picture loads for ann and, live, for bob
+    const img = summary.locator('img');
+    await expect(img).toHaveAttribute('src', /\/api\/cases\/.+\/attachments\/att_/);
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+    await bob.getByTestId('tab-report').click();
+    const bobImg = bob.getByTestId('report').locator('[data-section="summary"] img');
+    await expect.poll(() => bobImg.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+
+    // clicking it opens the evidence record, attached to the summary
+    await bobImg.click();
+    await expect(bob.getByRole('dialog')).toContainText(/report section\s*Summary/);
+    await expect(bob.getByTestId('hash-sha-256')).toHaveText(/^[0-9a-f]{64}$/);
+    const sha = (await bob.getByTestId('hash-sha-256').textContent())!;
+    await bob.keyboard.press('Escape');
+
+    // the Markdown file can't carry the picture, so it names the file and its hash
+    const [download] = await Promise.all([
+      ann.waitForEvent('download'),
+      ann.getByRole('button', { name: 'Download .md' }).click(),
+    ]);
+    const saved = join(mkdtempSync(join(tmpdir(), 'midden-e2e-')), download.suggestedFilename());
+    await download.saveAs(saved);
+    expect(readFileSync(saved, 'utf8')).toContain(
+      `*[Image: beacon.png, sha256 ${sha.slice(0, 12)}…]*`,
+    );
+
+    // the PDF copy loads the picture from the server and carries it into the file
+    const printed = ann.locator('#print-root [data-print-section="summary"] img');
+    await expect(printed).toHaveAttribute('src', /\/api\/cases\/.+\/attachments\/att_/);
+    await expect.poll(() => printed.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+    if (browserName === 'chromium') {
+      await ann.emulateMedia({ media: 'print' });
+      const pdf = (await ann.pdf({ preferCSSPageSize: true, printBackground: true })).toString(
+        'latin1',
+      );
+      expect(pdf).toMatch(/\/Subtype\s*\/Image/);
+    }
+    await ann.context().close();
+    await bob.context().close();
+  });
+
+  test('an agent drafts report text over MCP, marked until the analyst accepts it', async ({
+    browser,
+    browserName,
+    request,
+  }) => {
+    const ann = await userPage(browser, 'ann', 'ann-password-123');
+    await ann.locator('#ncName').fill('Agent Drafts Case');
+    await ann.getByRole('button', { name: 'Create' }).click();
+    await expect(ann).toHaveURL(/#\/c\//);
+    const caseId = /#\/c\/([^/?]+)/.exec(ann.url())![1]!;
+    const made = await ann.request.post('/api/tokens', {
+      headers: H,
+      data: { name: 'triage-bot', scope: 'write' },
+    });
+    const token = (await made.json()).token as string;
+    await ann.getByTestId('tab-report').click();
+    await ann.getByRole('button', { name: 'Start writing' }).click();
+    await expect(ann.getByTestId('agent-drafts')).toHaveCount(0);
+
+    // the agent writes a section through MCP, as plain JSON-RPC over HTTP
+    const res = await request.post('/api/mcp', {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' },
+      data: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'add_report_section',
+          arguments: {
+            caseId,
+            title: 'Root cause',
+            body: 'A phishing email delivered a **macro**.',
+            after: 'summary',
+          },
+        },
+      },
+    });
+    const reply = await res.json();
+    expect(reply.result.isError).toBeFalsy();
+    const sectionId = JSON.parse(reply.result.content[0].text).sectionId as string;
+
+    // it appears live for the analyst, marked as the agent's draft
+    const sec = ann.getByTestId('report').locator(`[data-section="${sectionId}"]`);
+    await expect(sec.getByTestId('agent-draft')).toContainText('Agent draft · triage-bot');
+    await expect(ann.getByTestId('agent-drafts')).toHaveText('1 agent draft to review');
+
+    // both downloads say it hasn't been reviewed
+    const [download] = await Promise.all([
+      ann.waitForEvent('download'),
+      ann.getByRole('button', { name: 'Download .md' }).click(),
+    ]);
+    const saved = join(mkdtempSync(join(tmpdir(), 'midden-e2e-')), download.suggestedFilename());
+    await download.saveAs(saved);
+    expect(readFileSync(saved, 'utf8')).toContain(
+      '## Root cause\n\n> **Agent draft** by triage-bot, not yet reviewed.',
+    );
+    await ann.getByTestId('pdf-open').click();
+    await expect(ann.getByTestId('pdf-drafts')).toContainText('an agent draft');
+    await ann.getByRole('button', { name: 'Cancel' }).click();
+    if (browserName === 'chromium') {
+      await ann.emulateMedia({ media: 'print' });
+      await expect(
+        ann.locator(
+          `#print-root [data-print-section="${sectionId}"] [data-testid="print-draft-note"]`,
+        ),
+      ).toHaveText('Agent draft by triage-bot, not yet reviewed.');
+      await ann.emulateMedia({ media: 'screen' });
+    }
+
+    // the analyst reviews and accepts it; History says who did
+    await sec.getByRole('button', { name: 'Accept the agent draft of Root cause' }).click();
+    await expect(sec.getByTestId('agent-draft')).toHaveCount(0);
+    await expect(ann.getByTestId('agent-drafts')).toHaveCount(0);
+    await expect(ann.locator('#print-root [data-testid="print-draft-note"]')).toHaveCount(0);
+    await ann.getByTestId('tab-history').click();
+    await expect(ann.getByText('Report: accepted the agent draft of "Root cause"')).toBeVisible();
+    await expect(
+      ann.getByText('Report: added section "Root cause", as an agent draft'),
+    ).toBeVisible();
+    await ann.context().close();
   });
 
   test('going offline blocks edits and reconnecting catches up on missed changes', async ({

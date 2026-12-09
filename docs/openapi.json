@@ -2872,7 +2872,7 @@
         "tags": [
           "Files"
         ],
-        "summary": "Attach a file to an event or host",
+        "summary": "Attach a file to an event, host or report section",
         "operationId": "post_cases_id_attachments",
         "x-midden-token": "write",
         "security": [
@@ -2907,11 +2907,11 @@
                   },
                   "targetKind": {
                     "type": "string",
-                    "description": "`event` or `host`."
+                    "description": "`event`, `host` or `section`."
                   },
                   "targetId": {
                     "type": "string",
-                    "description": "The id of that event or host."
+                    "description": "The id of that event or host, or of a written report section (`summary` for the case summary)."
                   },
                   "note": {
                     "type": "string",
@@ -7532,6 +7532,186 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "report.section.add"
+              },
+              "section": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "body": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 100000
+                  },
+                  "template": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "section"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "report.section.set"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "patch": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 100000
+                  },
+                  "template": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                }
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "patch"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "report.section.remove"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "report.layout.set"
+              },
+              "layout": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "order": {
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "hidden": {
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [
+                      "order",
+                      "hidden"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "layout"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "report.draft.set"
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "draft": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "by": {
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      "at": {
+                        "type": "string",
+                        "maxLength": 40
+                      }
+                    },
+                    "required": [
+                      "by",
+                      "at"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "key",
+              "draft"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "batch"
               },
               "ops": {
@@ -7664,6 +7844,106 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/AttachmentMeta"
             }
+          },
+          "report": {
+            "type": "object",
+            "properties": {
+              "sections": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "body": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 100000
+                    },
+                    "template": {
+                      "default": "",
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "layout": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "order": {
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "hidden": {
+                        "maxItems": 200,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [
+                      "order",
+                      "hidden"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "drafts": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "by": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "at": {
+                      "type": "string",
+                      "maxLength": 40
+                    }
+                  },
+                  "required": [
+                    "by",
+                    "at"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "sections",
+              "layout"
+            ]
           }
         },
         "required": [
@@ -7672,7 +7952,8 @@
           "events",
           "scans",
           "links",
-          "attachments"
+          "attachments",
+          "report"
         ]
       },
       "Event": {
@@ -7994,7 +8275,8 @@
                 "type": "string",
                 "enum": [
                   "event",
-                  "host"
+                  "host",
+                  "section"
                 ]
               },
               "id": {

@@ -1407,33 +1407,509 @@ kbd {
   }
 }
 @media print {
-  /* Printed reports carry the case's own classification, not the server banner. */
+  /* The banner is screen-only: printed reports carry the case's own classification. */
   html.has-banner {
     --banner-h: 0px;
   }
-  .classbanner,
-  .topbar,
-  .sidebar,
-  .tabs,
-  .toolbar {
+  .classbanner {
     display: none !important;
   }
-  body,
-  .report {
-    background: #fff;
-    color: #000;
-  }
-  .report h1,
-  .report h2,
-  .report h3 {
-    color: #000;
-  }
-  .report td,
-  .report th {
-    border-color: #999;
-    color: #000;
+}
+.report-placeholder {
+  color: var(--dim);
+}
+
+/* ---------- report editing ---------- */
+.report-meta {
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.report-section {
+  position: relative;
+  margin: 0 -12px;
+  padding: 2px 12px;
+  border: 1px solid transparent;
+}
+.report.editable .report-section:hover,
+.report.editable .report-section:focus-within {
+  border-color: var(--line);
+}
+.report-section.drop-before {
+  box-shadow: inset 0 2px 0 var(--cy);
+}
+.report-section.drop-after {
+  box-shadow: inset 0 -2px 0 var(--cy);
+}
+.report-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.report-section-head h2 {
+  flex: 1;
+}
+.report-tools {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.report-section:hover .report-tools,
+.report-section:focus-within .report-tools {
+  opacity: 1;
+}
+@media (hover: none) {
+  .report-tools {
+    opacity: 1;
   }
 }
+.report-tools button {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.report-tools button:hover:not([disabled]),
+.report-tools button:focus-visible {
+  color: var(--cy);
+  border-color: var(--line2);
+}
+.report-tools button[disabled] {
+  opacity: 0.35;
+  cursor: default;
+}
+.report-tools button.danger:hover {
+  color: var(--rd);
+}
+.report-tools .drag {
+  cursor: grab;
+  font-size: 13px;
+  color: var(--dim);
+  padding: 2px 6px;
+  user-select: none;
+}
+.report-tools .drag:hover {
+  color: var(--cy);
+}
+.report-section-body.clickable {
+  cursor: text;
+}
+.report-draft-flag {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--am);
+}
+.report-add {
+  margin: 18px 0 4px;
+}
+/* Agent drafts: text an API token wrote, until a person accepts it. */
+.agent-draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.agent-draft-flag {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mg);
+  border: 1px solid rgba(255, 46, 136, 0.55);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.report-section:has(.agent-draft) {
+  border-left: 2px solid rgba(255, 46, 136, 0.55);
+  padding-left: 12px;
+}
+.agent-drafts-btn {
+  color: var(--mg);
+  border-color: rgba(255, 46, 136, 0.55);
+}
+.report-add-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px dashed var(--line2);
+}
+.report-hidden-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 11px;
+  color: var(--dim);
+}
+.report-hidden-strip .chip {
+  background: none;
+  border: 1px solid var(--line2);
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.report-hidden-strip .chip:hover {
+  color: var(--cy);
+}
+.report-editor {
+  margin: 14px 0;
+}
+.report-editor-title {
+  width: 100%;
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+.report-editor-note {
+  font-size: 12px;
+  color: var(--dim);
+}
+.report-editor-note.warn {
+  color: var(--am);
+}
+.report-editor .linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--cy);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.report-editor-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.report-editor-tabs button,
+.report-editor-tools button {
+  background: none;
+  border: 0;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.report-editor-tabs button.on {
+  color: var(--cy);
+  box-shadow: inset 0 -2px 0 var(--cy);
+}
+.report-editor-tools {
+  display: flex;
+  margin-left: auto;
+}
+.report-editor-tools button:hover,
+.report-editor-tabs button:hover {
+  color: var(--cy);
+}
+.report-editor textarea {
+  width: 100%;
+  display: block;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: vertical;
+  margin-top: 8px;
+}
+.report-editor-preview {
+  min-height: 120px;
+  padding: 10px 0;
+}
+.report-editor-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.report-editor-foot .sp {
+  flex: 1;
+}
+
+/* ---------- written Markdown (report sections) ---------- */
+.md h4,
+.md h5,
+.md h6 {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+  font-size: 10.5px;
+  color: var(--cy);
+  margin: 18px 0 8px;
+}
+.md h5,
+.md h6 {
+  color: var(--dim);
+}
+.md ol {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+.md li > p {
+  margin-bottom: 4px;
+}
+.md li.md-task-item {
+  list-style: none;
+  margin-left: -18px;
+}
+.md .md-task {
+  margin: 0 6px 0 0;
+  vertical-align: -1px;
+}
+.md blockquote {
+  margin: 0 0 12px;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--line2);
+  color: var(--dim);
+}
+.md pre {
+  background: #04070d;
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.md pre code {
+  padding: 0;
+  background: none;
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line2);
+  margin: 16px 0;
+}
+.md a {
+  color: var(--cy);
+}
+.md .md-ref {
+  border-bottom: 1px dotted var(--cy);
+}
+.md button.md-ref {
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted var(--cy);
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.md button.md-ref:hover,
+.md button.md-ref:focus-visible {
+  color: var(--cy);
+}
+.md .md-ref.deleted {
+  border-bottom-style: dashed;
+  border-bottom-color: var(--dimmer);
+  color: var(--dim);
+}
+.image-picker {
+  margin-top: 8px;
+  border: 1px solid var(--line2);
+  background: #070c15;
+  padding: 8px 10px;
+}
+.image-picker-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.report .image-picker-grid,
+.image-picker-grid {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.image-picker-grid button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: #04070d;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+.image-picker-grid button:hover,
+.image-picker-grid button:focus-visible {
+  border-color: var(--cy);
+}
+.image-picker-grid img {
+  width: 100%;
+  height: 80px;
+  object-fit: contain;
+}
+.image-picker-grid span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.report .image-picker-grid li,
+.report .ref-picker li {
+  margin: 0;
+}
+.image-picker-empty {
+  margin: 10px 0 2px;
+}
+.report-editor textarea.dropping {
+  outline: 2px dashed var(--cy);
+  outline-offset: -2px;
+}
+.ref-picker {
+  margin-top: 8px;
+  border: 1px solid var(--line2);
+  background: #070c15;
+}
+.ref-picker input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.report .ref-picker ul,
+.ref-picker ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.ref-picker li {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 10px;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.ref-picker li.on {
+  background: rgba(120, 200, 255, 0.08);
+}
+.ref-picker li.none {
+  display: block;
+  color: var(--dim);
+  cursor: default;
+}
+.ref-picker .kind {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.ref-picker .k-host {
+  color: var(--cy);
+}
+.ref-picker .k-ioc {
+  color: var(--am);
+}
+.ref-picker .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref-picker .detail {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.md .md-raw {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--dim);
+  white-space: pre-wrap;
+}
+.md .md-image-missing {
+  color: var(--dim);
+  font-style: italic;
+}
+.md .md-figure {
+  display: block;
+  margin: 10px 0;
+}
+.md .md-img {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: #04070d;
+  cursor: zoom-in;
+}
+.md .md-img img {
+  display: block;
+  max-width: 100%;
+  max-height: 520px;
+}
+.md .md-caption {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.md .md-file {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 2px 0;
+  padding: 4px 10px;
+  border: 1px dashed var(--line2);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.md .md-file.dangerous {
+  border-color: var(--mg);
+}
+.md .md-file-kind {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.md .md-file.dangerous .md-file-kind {
+  color: var(--mg);
+}
+.md .md-file-cap {
+  color: var(--dim);
+}
+.md table.md-table {
+  font-family: var(--sans);
+  font-size: 12.5px;
+}
+.md table.md-table th {
+  font-size: 10px;
+}
+
+/* Printing the report: see print.css. */
 
 /* ---------- additions for the React port ---------- */
 .vlist {
@@ -1706,4 +2182,60 @@ kbd {
   margin: 0;
   white-space: pre-wrap;
   line-height: 1.6;
+}
+
+/* Export case archive */
+.archive-lede {
+  margin: 0 0 12px;
+  line-height: 1.7;
+}
+.archive-dim {
+  color: var(--dim);
+  line-height: 1.6;
+}
+.archive-contents {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  line-height: 1.9;
+}
+.archive-danger {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid rgba(255, 77, 94, 0.5);
+  border-left: 3px solid var(--rd);
+  background: rgba(255, 77, 94, 0.07);
+  padding: 8px 10px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+.archive-danger input {
+  margin-top: 4px;
+}
+.archive-danger b {
+  color: var(--rd);
+}
+.archive-danger .pw {
+  color: var(--am);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.archive-progress {
+  margin-top: 14px;
+}
+.archive-progress progress {
+  width: 100%;
+  accent-color: var(--cy);
+}
+.archive-progress .archive-dim {
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archive-style {
+  margin-top: 14px;
+}
+.archive-style .pdf-choice {
+  margin: 0;
 }

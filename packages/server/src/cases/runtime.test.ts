@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { applyAll, emptyState, type Event, type Host, type Op } from '@midden/core';
+import {
+  applyAll,
+  emptyState,
+  MAX_REPORT_SECTIONS,
+  type Event,
+  type Host,
+  type Op,
+} from '@midden/core';
 import { openDatabase, type Db } from '../db/db.js';
 import { migrate } from '../db/migrate.js';
 import { CaseRuntime, loadState, RuntimeRegistry, SNAPSHOT_EVERY } from './runtime.js';
@@ -141,6 +148,69 @@ describe('CaseRuntime.appendOp', () => {
       code: 'readonly',
     });
     expect(rt.seq).toBe(0);
+  });
+
+  it('rejects edits to missing report sections and caps the section count', () => {
+    const { db, caseId, alice } = fixture();
+    const rt = new CaseRuntime(db, caseId);
+    expect(
+      rt.appendOp(
+        alice,
+        { type: 'report.section.set', id: 'sec_ghost', patch: { body: 'x' } },
+        { canEdit: true },
+      ),
+    ).toMatchObject({ ok: false, code: 'notfound' });
+    const add = (i: number): Op => ({
+      type: 'report.section.add',
+      section: { id: `sec_${i}`, title: `S${i}`, body: '', template: '' },
+    });
+    const full: Op = {
+      type: 'batch',
+      ops: Array.from({ length: MAX_REPORT_SECTIONS }, (_, i) => add(i)),
+    };
+    expect(rt.appendOp(alice, full, { canEdit: true }).ok).toBe(true);
+    expect(rt.appendOp(alice, add(MAX_REPORT_SECTIONS), { canEdit: true })).toMatchObject({
+      ok: false,
+      code: 'too_large',
+    });
+    // editing and removing still work at the cap
+    expect(
+      rt.appendOp(
+        alice,
+        { type: 'report.section.set', id: 'sec_0', patch: { body: 'still editable' } },
+        { canEdit: true },
+      ).ok,
+    ).toBe(true);
+    expect(
+      rt.appendOp(alice, { type: 'report.section.remove', id: 'sec_0' }, { canEdit: true }).ok,
+    ).toBe(true);
+    expect(Object.keys(rt.state.report.sections)).toHaveLength(MAX_REPORT_SECTIONS - 1);
+  });
+
+  it('loads a snapshot written before reports existed', () => {
+    const { db, caseId, alice } = fixture();
+    const rt = new CaseRuntime(db, caseId);
+    rt.appendOp(alice, { type: 'host.add', host: host('h1') }, { canEdit: true });
+    const { report: _drop, ...old } = rt.state;
+    db.run(
+      'INSERT OR REPLACE INTO case_snapshots (case_id, seq, state, created_at) VALUES (?,?,?,?)',
+      caseId,
+      1,
+      JSON.stringify(old),
+      '2026-01-01T00:00:00.000Z',
+    );
+    rt.appendOp(
+      alice,
+      {
+        type: 'report.section.add',
+        section: { id: 'sec_1', title: 'Scope', body: '', template: 'scope' },
+      },
+      { canEdit: true },
+    );
+    const loaded = loadState(db, caseId);
+    expect(loaded.state.hosts.h1).toBeTruthy();
+    expect(loaded.state.report.sections.sec_1?.title).toBe('Scope');
+    expect(loaded.state.report.layout).toBeNull();
   });
 
   it('reports fields overwritten since the client baseSeq, by someone else', () => {

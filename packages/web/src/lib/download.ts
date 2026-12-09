@@ -5,7 +5,10 @@ export function downloadText(
   text: string,
   mime = 'application/json;charset=utf-8',
 ): void {
-  const blob = new Blob([text], { type: mime });
+  downloadBlob(name, new Blob([text], { type: mime }));
+}
+
+export function downloadBlob(name: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -13,7 +16,8 @@ export function downloadText(
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  // A large archive can take a while to start saving, so keep the URL alive long enough.
+  setTimeout(() => URL.revokeObjectURL(url), blob.size > 50_000_000 ? 120_000 : 5_000);
 }
 
 type SaveHandle = FileSystemFileHandle & {

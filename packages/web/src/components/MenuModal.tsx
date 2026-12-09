@@ -18,16 +18,19 @@ function B({
   label,
   onClick,
   mag,
+  testId,
 }: {
   label: string;
   onClick: () => void;
   mag?: boolean | undefined;
+  testId?: string | undefined;
 }) {
   return (
     <button
       className={'btn' + (mag ? ' mag' : '')}
       style={{ width: '100%', marginBottom: 6 }}
       onClick={onClick}
+      data-testid={testId}
     >
       {label}
     </button>
@@ -88,6 +91,13 @@ export function MenuModal() {
           <B label="Report (.md)" onClick={() => run(exportMd)} />
           <B label="Timeline (.csv)" onClick={() => run(exportCsv)} />
           <B label="Indicator list (.csv)" onClick={() => run(exportIocs)} />
+          {fileBased && (
+            <B
+              label="Case archive (.zip)"
+              onClick={() => openModal({ kind: 'archive' })}
+              testId="menu-archive"
+            />
+          )}
         </div>
       </div>
       <div className="sbtitle" style={{ marginTop: 18 }}>

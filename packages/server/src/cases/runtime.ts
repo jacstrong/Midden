@@ -7,8 +7,11 @@ import {
   apply,
   applyAll,
   emptyState,
+  hasReportText,
   inverse,
+  normalizeState,
   opSize,
+  MAX_REPORT_SECTIONS,
   parseOp,
   touchedFields,
   MAX_BATCH,
@@ -22,6 +25,7 @@ import {
 import type { Db } from '../db/db.js';
 import { nowIso } from '../lib/ids.js';
 import { projectOp } from './projection.js';
+import { applyDraftRules } from './drafts.js';
 
 export const SNAPSHOT_EVERY = 500;
 
@@ -104,7 +108,13 @@ export class CaseRuntime {
   appendOp(
     { via, ...actor }: OpActor,
     rawOp: unknown,
-    opts: { clientOpId?: string | undefined; baseSeq?: number | undefined; canEdit: boolean },
+    opts: {
+      clientOpId?: string | undefined;
+      baseSeq?: number | undefined;
+      canEdit: boolean;
+      /** Built by the server from stored ops (reverts), not taken from a client. */
+      internal?: boolean | undefined;
+    },
   ): AppendResult {
     this.lastUsed = Date.now();
     if (!opts.canEdit)
@@ -145,6 +155,11 @@ export class CaseRuntime {
         };
       }
     }
+    const ts = nowIso();
+    const ruling = applyDraftRules(op, { ...actor, via }, { internal: opts.internal, at: ts });
+    if (!ruling.ok) return { ok: false, code: 'perm', message: ruling.message };
+    op = ruling.op;
+
     const missing = missingTarget(this.state, op);
     if (missing) return { ok: false, code: 'notfound', message: missing };
 
@@ -152,7 +167,16 @@ export class CaseRuntime {
     const overwrote = this.overwrites(op, baseSeq, actor);
     const inv = inverse(this.state, op);
     const next = apply(this.state, op);
-    const ts = nowIso();
+    const sectionCount = Object.keys(next.report.sections).length;
+    if (
+      sectionCount > MAX_REPORT_SECTIONS &&
+      sectionCount > Object.keys(this.state.report.sections).length
+    )
+      return {
+        ok: false,
+        code: 'too_large',
+        message: `A report can have at most ${MAX_REPORT_SECTIONS} written sections`,
+      };
     const seq = this.db.transaction(() => {
       const row = this.db.get<{ seq: number }>(
         'UPDATE cases SET seq = seq + 1 WHERE id = ? RETURNING seq',
@@ -249,6 +273,11 @@ function missingTarget(state: CaseState, op: Op): string | null {
       return state.scans[op.id] ? null : `Scan ${op.id} does not exist`;
     case 'attachment.remove':
       return state.attachments[op.id] ? null : `Attachment ${op.id} does not exist`;
+    case 'report.section.set':
+    case 'report.section.remove':
+      return state.report.sections[op.id] ? null : `Report section ${op.id} does not exist`;
+    case 'report.draft.set':
+      return hasReportText(state, op.key) ? null : `Report section ${op.key} does not exist`;
     case 'batch': {
       let s = state;
       for (const o of op.ops) {
@@ -273,7 +302,8 @@ export function loadState(db: Db, caseId: string): { state: CaseState; seq: numb
     'SELECT seq, state FROM case_snapshots WHERE case_id = ? ORDER BY seq DESC LIMIT 1',
     caseId,
   );
-  let state = snap ? (JSON.parse(snap.state) as CaseState) : emptyState(c.created_at);
+  // Snapshots written before a CaseState key existed lack it; replaying ops needs it present.
+  let state = snap ? normalizeState(JSON.parse(snap.state) as CaseState) : emptyState(c.created_at);
   const from = snap ? Number(snap.seq) : 0;
   const rows = db.all<{ payload: string }>(
     'SELECT payload FROM ops WHERE case_id = ? AND seq > ? ORDER BY seq',

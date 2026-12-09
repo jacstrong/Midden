@@ -30,9 +30,16 @@ Case files move freely between the two, and still open in the original prototype
 - **Scan builder.** Composes nmap commands for the two-phase workflow: find live hosts on the
   target subnets, upload the result, then service-scan exactly those hosts from the generated
   target list. Every command it can produce is checked against the real nmap binary in CI.
-- **Evidence.** Screenshots, log excerpts and small captures attach to events and hosts.
+- **Evidence.** Screenshots, log excerpts and small captures attach to events, hosts and report
+  sections.
   Uploads are content-addressed and only recognised image formats are ever rendered inline.
-- **Reports.** HTML, Markdown, timeline CSV and an indicator list, assembled from the case.
+- **Reports.** Written sections and generated ones in the order you choose, edited in place in
+  Markdown, with links to hosts, events and indicators and embedded screenshots. Download it as a
+  PDF (a dark Cyberpunk style or a print-friendly one) or Markdown, plus a timeline CSV and an
+  indicator list.
+- **Case archive.** Export a whole case as one zip for handover or keeping: a page that reads in
+  any browser with everything linked, the evidence and original scans, the full history, and a
+  checksum for every file.
 - **History.** Every change is an operation with an actor and a time. The history view shows
   before and after, and anything can be reverted.
 - **Tasks and playbooks** (hosted only). Teams, team queues, boards and tables, checklists,
@@ -61,13 +68,16 @@ For the standalone build, download `midden-standalone-<version>.html` from a rel
 
 ## Extending and reviewing Midden
 
+- [Writing the report](docs/report.md): sections, templates, links to case items and images.
+- [Exporting a case](docs/archive.md): one zip with a linked offline page, the evidence, history
+  and checksums.
 - [Tasks and playbooks](docs/tasks.md): teams, runs, approvals, notifications, and the CSV
   format for playbooks, imports and exports.
 - [Metrics](docs/metrics.md): Prometheus metrics, example queries and alerts.
 - [API guide](docs/api.md) and [reference](docs/api-reference.md): scripts and integrations, with
   API tokens and an OpenAPI description.
-- [Connecting AI agents](docs/mcp.md): the built-in MCP endpoint, and what to weigh before giving
-  an agent write access.
+- [Connecting AI agents](docs/mcp.md): the built-in MCP endpoint, agent-drafted report sections
+  that a person accepts, and what to weigh before giving an agent write access.
 - [Auditing a release](docs/auditing.md): SBOMs, checksums and how to scan a release.
 
 ## Layout
@@ -172,6 +182,7 @@ Stop it, or set `MIDDEN_PORT`.
 | `pnpm load`             | Build, then a load check: twenty clients at five operations a second       |
 | `pnpm check:nmap`       | Check generated scan commands against the local nmap                       |
 | `pnpm check:native`     | Check the server's dependencies contain no native modules                  |
+| `pnpm check:bundle`     | After a build, check the case archive code stays out of the main bundle    |
 | `pnpm docs:api`         | Regenerate `docs/api-reference.md` and `docs/openapi.json` from the server |
 | `pnpm site:dev`         | The landing page and docs on `:5173`, live-reloading edits to `docs/`      |
 | `pnpm site:build`       | Build the site                                                             |

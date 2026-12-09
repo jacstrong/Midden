@@ -181,6 +181,23 @@ function Hash({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** What a file is attached to, by name where the case still has it. */
+function AttachedTo({ kind, id }: AttachmentMeta['target']) {
+  const state = useCaseStore((s) => s.state);
+  if (kind === 'section') {
+    const title =
+      id === 'summary' ? 'Summary' : state.report.sections[id]?.title.trim() || 'Untitled section';
+    const gone = id !== 'summary' && !state.report.sections[id];
+    return <>report section {gone ? <span className="dimmer">(deleted)</span> : <b>{title}</b>}</>;
+  }
+  const name = kind === 'host' ? state.hosts[id]?.name : state.events[id]?.activity;
+  return (
+    <>
+      {kind} {name ? <b>{name}</b> : null} <span className="dimmer">{id}</span>
+    </>
+  );
+}
+
 export function AttachmentDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const caseId = useCaseStore((s) => s.caseId);
   const att = useCaseStore((s) => s.state.attachments[id]);
@@ -214,7 +231,7 @@ export function AttachmentDetailDialog({ id, onClose }: { id: string; onClose: (
   const remove = (): void => {
     confirm(
       'Remove attachment',
-      `Remove ${att.name} from this ${att.target.kind}? The file is deleted from the server.`,
+      `Remove ${att.name} from this ${att.target.kind === 'section' ? 'report section' : att.target.kind}? The file is deleted from the server. Report text that shows it will say it was removed.`,
       'Remove',
       () => {
         // Back to the editor first: the confirm restores this record, which is about to be gone.
@@ -290,7 +307,7 @@ export function AttachmentDetailDialog({ id, onClose }: { id: string; onClose: (
           </dd>
           <dt>Attached to</dt>
           <dd>
-            {att.target.kind} <span className="dimmer">{att.target.id}</span>
+            <AttachedTo kind={att.target.kind} id={att.target.id} />
           </dd>
         </dl>
         <div className="field" style={{ marginTop: 12 }}>

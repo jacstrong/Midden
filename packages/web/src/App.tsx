@@ -12,7 +12,7 @@ import { TimelineView } from './views/TimelineView';
 import { HostsView } from './views/HostsView';
 import { IndicatorsView } from './views/IndicatorsView';
 import { MatrixView } from './views/MatrixView';
-import { ReportView } from './views/ReportView';
+import { ReportView } from './views/report/ReportView';
 import { ScansView } from './views/ScansView';
 import { MapView } from './views/MapView';
 import { BuilderView } from './views/BuilderView';

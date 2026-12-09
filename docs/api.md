@@ -59,6 +59,8 @@ Three things make this safe to automate:
 
 A `*.set` operation carries only the fields you're changing, so it doesn't disturb anyone else's edits. The operations are listed under [Op](api-reference.md#op).
 
+**Report text written with a token is an agent draft.** When a token's operation changes the summary (`case.set` with `summary`) or a written section's title or text (`report.section.add` or `report.section.set`), the server adds a `report.draft.set` mark for that text to the same operation. The log then holds a `batch` of your operation and the mark, not exactly what you sent. The draft shows on the Report tab and in downloads until a person accepts it; see [Agent drafts](report.md#agent-drafts). A token can't accept a draft: an operation that clears a mark (`report.draft.set` with `draft: null`), even inside a `batch` or `op.revert`, is refused with 403. Scripts that write report text with a token will now produce drafts.
+
 ## Reading a case
 
 - `GET /api/cases/{id}/state` returns the whole case and the `seq` it reflects.
