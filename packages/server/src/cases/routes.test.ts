@@ -244,6 +244,47 @@ describe('case routes', () => {
     expect(exp.json().hosts).toHaveLength(6);
   });
 
+  it('pages history back from the newest op and exports every op as CSV', async () => {
+    const id = await create(ann);
+    const annId = app.db.get<{ id: string }>("SELECT id FROM users WHERE username = 'ann'")!.id;
+    const rt = app.runtimes.get(id);
+    for (let i = 2; i <= 2105; i++) {
+      const r = rt.appendOp(
+        { id: annId, name: 'ANN' },
+        { type: 'case.set', patch: { name: `n${i}` } },
+        {
+          canEdit: true,
+        },
+      );
+      expect(r.ok).toBe(true);
+    }
+    const seqs = async (q: string): Promise<number[]> =>
+      (await app.inject({ method: 'GET', url: `/api/cases/${id}/ops?${q}`, ...as(vic) }))
+        .json()
+        .ops.map((o: { seq: number }) => o.seq);
+
+    // The History view asks for the newest page with before = seq + 1, then pages back.
+    const head = await seqs('limit=100&before=2106');
+    expect(head).toHaveLength(100);
+    expect(head[0]).toBe(2006);
+    expect(head[99]).toBe(2105);
+    const older = await seqs('limit=100&before=2006');
+    expect(older[0]).toBe(1906);
+    expect(older[99]).toBe(2005);
+    expect(await seqs('limit=100&before=6')).toEqual([1, 2, 3, 4, 5]);
+    // Without a cursor the JSON API still pages forward from the oldest op.
+    expect((await seqs('limit=100'))[0]).toBe(1);
+
+    // The CSV ignores limit and before: every op, oldest first, newest last.
+    for (const q of ['format=csv', 'format=csv&limit=2000', 'format=csv&before=10']) {
+      const csv = await app.inject({ method: 'GET', url: `/api/cases/${id}/ops?${q}`, ...as(vic) });
+      const rows = csv.body.split('\r\n');
+      expect(rows).toHaveLength(2106);
+      expect(rows[1]!.startsWith('1,')).toBe(true);
+      expect(rows[2105]!.startsWith('2105,')).toBe(true);
+    }
+  });
+
   it('serves health and a 404 for unknown API paths', async () => {
     const h = await app.inject({ method: 'GET', url: '/api/health' });
     expect(h.json()).toMatchObject({ ok: true, argon2: true });

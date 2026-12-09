@@ -237,8 +237,16 @@ export async function caseRoutes(app: FastifyInstance): Promise<void> {
     const limit = Math.min(2000, Math.max(1, Number(req.query.limit ?? 200) || 200));
     const after = Number(req.query.after ?? 0) || 0;
     const before = req.query.before !== undefined ? Number(req.query.before) : null;
-    const rows =
-      before !== null
+    const csv = req.query.format === 'csv';
+    // The CSV export is the full audit trail: every change after `after`, oldest first,
+    // ignoring `limit` and `before` (a capped page would silently drop the newest changes).
+    const rows = csv
+      ? app.db.all<OpRow>(
+          'SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id WHERE o.case_id = ? AND o.seq > ? ORDER BY o.seq',
+          row.id,
+          after,
+        )
+      : before !== null
         ? app.db
             .all<OpRow>(
               'SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id WHERE o.case_id = ? AND o.seq < ? ORDER BY o.seq DESC LIMIT ?',
@@ -264,7 +272,7 @@ export async function caseRoutes(app: FastifyInstance): Promise<void> {
       clientOpId: r.client_op_id,
       baseSeq: r.base_seq,
     }));
-    if (req.query.format === 'csv') {
+    if (csv) {
       const lines = ['seq,timestamp_utc,actor_id,actor,type,payload,inverse'];
       for (const i of items)
         lines.push(

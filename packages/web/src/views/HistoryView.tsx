@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type Op } from '@midden/core';
 import { describeOp as describe } from './historyText';
+import { PAGE, hasOlder, mergeHead, mergeOlder } from './historyPages';
 import { api, ApiError, type OpHistoryItem } from '../lib/api';
 import { useCaseStore } from '../store/useCaseStore';
 import { useUiStore } from '../store/useUiStore';
@@ -19,29 +20,41 @@ function values(op: Op): Record<string, unknown> | null {
   return null;
 }
 
+/** The newest page of ops below `before`, newest first. */
+async function fetchPage(caseId: string, before: number): Promise<OpHistoryItem[]> {
+  const r = await api<{ ops: OpHistoryItem[]; seq: number }>(
+    'GET',
+    `/api/cases/${caseId}/ops?limit=${PAGE}&before=${before}`,
+  );
+  return [...r.ops].reverse();
+}
+
 export function HistoryView() {
   const caseId = useCaseStore((s) => s.caseId);
   const seq = useCaseStore((s) => s.seq);
   const state = useCaseStore((s) => s.state);
   const access = useCaseStore((s) => s.access);
   const confirm = useUiStore((s) => s.confirm);
-  const [items, setItems] = useState<OpHistoryItem[]>([]);
-  const [hasMore, setHasMore] = useState(false);
+  // The loaded rows, tagged with their case so a switch of case never shows stale rows.
+  const [list, setList] = useState<{ caseId: string | null; items: OpHistoryItem[] }>({
+    caseId: null,
+    items: [],
+  });
+  const items = list.caseId === caseId ? list.items : [];
+  const [loadingOlder, setLoadingOlder] = useState(false);
 
-  const [olderThan, setOlderThan] = useState<number | null>(null);
-
+  // Keep the head current: whenever seq moves, fetch the newest page and merge it in,
+  // keeping any older pages already loaded.
   useEffect(() => {
     if (!caseId) return;
     let alive = true;
-    api<{ ops: OpHistoryItem[]; seq: number }>(
-      'GET',
-      `/api/cases/${caseId}/ops?limit=100${olderThan ? `&before=${olderThan}` : ''}`,
-    )
-      .then((r) => {
+    fetchPage(caseId, seq + 1)
+      .then((page) => {
         if (!alive) return;
-        const page = [...r.ops].reverse();
-        setItems((cur) => (olderThan ? [...cur, ...page] : page));
-        setHasMore(page.length === 100);
+        setList((cur) => ({
+          caseId,
+          items: mergeHead(cur.caseId === caseId ? cur.items : [], page),
+        }));
       })
       .catch((err: unknown) =>
         toast(err instanceof ApiError ? err.message : 'Could not load history', 'bad'),
@@ -49,7 +62,23 @@ export function HistoryView() {
     return () => {
       alive = false;
     };
-  }, [caseId, seq, olderThan]);
+  }, [caseId, seq]);
+
+  const loadOlder = (): void => {
+    const oldest = items[items.length - 1];
+    if (!caseId || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    fetchPage(caseId, oldest.seq)
+      .then((page) => {
+        setList((cur) =>
+          cur.caseId === caseId ? { caseId, items: mergeOlder(cur.items, page) } : cur,
+        );
+      })
+      .catch((err: unknown) =>
+        toast(err instanceof ApiError ? err.message : 'Could not load history', 'bad'),
+      )
+      .finally(() => setLoadingOlder(false));
+  };
 
   const revert = (it: OpHistoryItem): void => {
     confirm(
@@ -73,7 +102,7 @@ export function HistoryView() {
           {items.length ? `${items.length} OF ${seq} CHANGES · NEWEST FIRST` : 'NO CHANGES YET'}
         </span>
         <span className="sp" />
-        <a className="btn ghost" href={`/api/cases/${caseId}/ops?format=csv&limit=2000`} download>
+        <a className="btn ghost" href={`/api/cases/${caseId}/ops?format=csv`} download>
           Export .csv
         </a>
       </div>
@@ -138,9 +167,9 @@ export function HistoryView() {
           })}
         </tbody>
       </table>
-      {hasMore && (
+      {hasOlder(items) && (
         <div style={{ padding: 12, textAlign: 'center' }}>
-          <button className="btn ghost" onClick={() => setOlderThan(items[items.length - 1]!.seq)}>
+          <button className="btn ghost" onClick={loadOlder} disabled={loadingOlder}>
             Load older
           </button>
         </div>

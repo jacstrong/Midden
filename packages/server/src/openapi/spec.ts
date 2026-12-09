@@ -758,7 +758,8 @@ const routes: RouteDoc[] = [
     path: `${CASE}/ops`,
     tag: 'History',
     summary: 'The operation log',
-    description: 'The audit trail of every change. Add `format=csv` to download it as a CSV.',
+    description:
+      'The audit trail of every change. Without a cursor, returns the oldest page; pass `before` to page back from the newest. Add `format=csv` to download every change as a CSV, oldest first (`limit` and `before` are ignored).',
     query: z.object({
       after: z.coerce.number().int().optional().meta({ description: 'Return ops after this seq.' }),
       before: z.coerce
