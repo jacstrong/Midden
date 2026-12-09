@@ -13,7 +13,8 @@ export type Route =
   | { kind: 'settings' }
   | { kind: 'tokens' }
   | { kind: 'password' }
-  | { kind: 'case'; caseId: string; view: CaseView }
+  /** A case view; `eventId` opens that event's editor over it. */
+  | { kind: 'case'; caseId: string; view: CaseView; eventId?: string | undefined }
   /** A task board or table; `taskNum` opens that task's drawer over it. */
   | { kind: 'tasks'; viewId: string; taskNum: number | null }
   /** Counts for leads: open work, throughput, cycle time, burndown. */
@@ -29,7 +30,8 @@ const isCaseView = (v: string | undefined): v is CaseView =>
   !!v && (CASE_VIEWS as string[]).includes(v);
 
 /**
- * Hash routes work from file:// too. Hosted: #/cases, #/c/<id>/<view>, #/tasks/<view>[/t/<num>], #/tasks/insights,
+ * Hash routes work from file:// too. Hosted: #/cases, #/c/<id>/<view>[/e/<eventId>] (or #/c/<id>/e/<eventId>
+ * for a bare event link), #/tasks/<view>[/t/<num>], #/tasks/insights,
  * #/teams, #/playbooks, #/inbox[/prefs], #/users, #/settings, #/login. Standalone: #/<view>.
  */
 export function parseRoute(hash: string, mode: 'server' | 'standalone'): Route {
@@ -65,7 +67,11 @@ export function parseRoute(hash: string, mode: 'server' | 'standalone'): Route {
     case 'c': {
       const caseId = parts[1];
       if (!caseId) return { kind: 'cases' };
-      return { kind: 'case', caseId, view: isCaseView(parts[2]) ? parts[2] : 'graph' };
+      const view = isCaseView(parts[2]) ? parts[2] : 'graph';
+      // #/c/<id>/e/<eventId> or #/c/<id>/<view>/e/<eventId>
+      const e = parts[2] === 'e' ? 3 : parts[3] === 'e' ? 4 : -1;
+      const eventId = e > 0 && parts[e] ? decodeURIComponent(parts[e]) : undefined;
+      return eventId ? { kind: 'case', caseId, view, eventId } : { kind: 'case', caseId, view };
     }
     default:
       return { kind: 'cases' };
@@ -87,7 +93,7 @@ export function routeHash(r: Route): string {
     case 'password':
       return '#/password';
     case 'case':
-      return `#/c/${r.caseId}/${r.view}`;
+      return `#/c/${r.caseId}/${r.view}` + (r.eventId ? `/e/${encodeURIComponent(r.eventId)}` : '');
     case 'tasks':
       return `#/tasks/${r.viewId}` + (r.taskNum ? `/t/${r.taskNum}` : '');
     case 'insights':
@@ -112,16 +118,20 @@ export function parseHash(hash: string): ViewId | null {
 
 interface RouteState {
   route: Route;
-  navigate(r: Route): void;
+  /** `replace` swaps the current history entry instead of adding one, so Back skips it. */
+  navigate(r: Route, opts?: { replace?: boolean }): void;
 }
 
 const MODE = __MIDDEN_MODE__ === 'standalone' ? 'standalone' : 'server';
 
 export const useRoute = create<RouteState>((set) => ({
   route: parseRoute(typeof location !== 'undefined' ? location.hash : '', MODE),
-  navigate(r) {
+  navigate(r, opts) {
     const h = routeHash(r);
-    if (location.hash !== h) location.hash = h;
+    if (location.hash !== h) {
+      if (opts?.replace) history.replaceState(history.state, '', h);
+      else location.hash = h;
+    }
     set({ route: { ...r } });
   },
 }));
@@ -149,4 +159,9 @@ export function goToView(view: CaseView): void {
   if (route.kind === 'case') navigate({ ...route, view });
   else if (route.kind === 'standalone' && view !== 'history')
     navigate({ kind: 'standalone', view });
+}
+
+/** The address of an event in a hosted case, as it would appear in the address bar. */
+export function eventUrl(caseId: string, eventId: string, view: CaseView = 'graph'): string {
+  return location.href.split('#')[0] + routeHash({ kind: 'case', caseId, view, eventId });
 }

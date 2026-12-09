@@ -249,7 +249,12 @@ function Drawer({
                 <button
                   className="btn sm ghost"
                   onClick={() =>
-                    useRoute.getState().navigate({ kind: 'case', caseId: t.caseId, view: 'graph' })
+                    useRoute.getState().navigate({
+                      kind: 'case',
+                      caseId: t.caseId,
+                      view: 'graph',
+                      eventId: t.eventId || undefined,
+                    })
                   }
                 >
                   Open
