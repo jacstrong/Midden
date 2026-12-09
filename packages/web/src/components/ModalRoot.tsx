@@ -4,6 +4,9 @@ import { EventEditor } from './EventEditor';
 import { HostEditor } from './HostEditor';
 import { CaseEditor } from './CaseEditor';
 import { MenuModal } from './MenuModal';
+import { ArchiveDialog, type ArchiveTarget } from './ArchiveDialog';
+
+const LOCAL: ArchiveTarget = { kind: 'local' };
 import { ImportDialog } from './ImportDialog';
 import { AttachmentUploadDialog, AttachmentDetailDialog } from './AttachmentDialogs';
 
@@ -29,6 +32,8 @@ export function ModalRoot() {
       return <CaseEditor />;
     case 'menu':
       return <MenuModal />;
+    case 'archive':
+      return <ArchiveDialog target={LOCAL} onClose={closeModal} />;
     case 'import':
       return (
         <ImportDialog

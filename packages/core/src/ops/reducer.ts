@@ -9,7 +9,7 @@
  * left dangling and rendered as "(deleted host)". That keeps every inverse total and simple,
  * and means a revert of the removal restores the relationships for free.
  */
-import type { CaseState, Link } from '../domain/types.js';
+import type { CaseState, Link, ReportLayout, ReportState } from '../domain/types.js';
 import { linkKey } from '../domain/types.js';
 import type { Op } from './ops.js';
 
@@ -29,7 +29,40 @@ export function emptyState(now: string = new Date().toISOString()): CaseState {
     scans: {},
     links: {},
     attachments: {},
+    report: emptyReport(),
   };
+}
+
+export function emptyReport(): ReportState {
+  return { sections: {}, layout: null, drafts: {} };
+}
+
+/**
+ * Fill keys that state persisted by an older build lacks (server snapshots, autosaves).
+ * Returns the same object when nothing is missing.
+ */
+export function normalizeState(state: CaseState): CaseState {
+  const partial = state as Partial<CaseState> & Omit<CaseState, 'report'>;
+  if (!partial.report) return { ...partial, report: emptyReport() };
+  if (!partial.report.drafts) return { ...state, report: { ...state.report, drafts: {} } };
+  return state;
+}
+
+const sameKeys = (a: string[], b: string[]): boolean =>
+  a.length === b.length && a.every((k, i) => k === b[i]);
+
+function sameLayout(a: ReportLayout | null, b: ReportLayout | null): boolean {
+  if (!a || !b) return a === b;
+  return sameKeys(a.order, b.order) && sameKeys(a.hidden, b.hidden);
+}
+
+/** Whether a report key names written text: the summary, or a section that exists. */
+export function hasReportText(state: CaseState, key: string): boolean {
+  return key === 'summary' || !!state.report.sections[key];
+}
+
+function withReport(state: CaseState, report: Partial<ReportState>): CaseState {
+  return { ...state, report: { ...state.report, ...report } };
 }
 
 function patched<T extends object>(target: T, patch: object): T {
@@ -119,6 +152,36 @@ export function apply(state: CaseState, op: Op): CaseState {
     case 'attachment.remove':
       if (!state.attachments[op.id]) return state;
       return { ...state, attachments: without(state.attachments, op.id) };
+    case 'report.section.add':
+      if (state.report.sections[op.section.id]) return state;
+      return withReport(state, {
+        sections: { ...state.report.sections, [op.section.id]: op.section },
+      });
+    case 'report.section.set': {
+      const sec = state.report.sections[op.id];
+      if (!sec) return state;
+      return withReport(state, {
+        sections: { ...state.report.sections, [op.id]: patched(sec, op.patch) },
+      });
+    }
+    case 'report.section.remove':
+      if (!state.report.sections[op.id]) return state;
+      return withReport(state, {
+        sections: without(state.report.sections, op.id),
+        ...(state.report.drafts[op.id] ? { drafts: without(state.report.drafts, op.id) } : {}),
+      });
+    case 'report.layout.set':
+      if (sameLayout(state.report.layout, op.layout)) return state;
+      return withReport(state, { layout: op.layout });
+    case 'report.draft.set': {
+      // A mark only ever belongs to text that exists.
+      if (!hasReportText(state, op.key)) return state;
+      const cur = state.report.drafts[op.key];
+      if (!op.draft)
+        return cur ? withReport(state, { drafts: without(state.report.drafts, op.key) }) : state;
+      if (cur && cur.by === op.draft.by && cur.at === op.draft.at) return state;
+      return withReport(state, { drafts: { ...state.report.drafts, [op.key]: op.draft } });
+    }
     case 'batch':
       return op.ops.reduce(apply, state);
     case 'op.revert':
@@ -189,6 +252,29 @@ export function inverse(state: CaseState, op: Op): Op {
       const a = state.attachments[op.id];
       return a ? { type: 'attachment.add', att: a } : NOOP;
     }
+    case 'report.section.add':
+      return state.report.sections[op.section.id]
+        ? NOOP
+        : { type: 'report.section.remove', id: op.section.id };
+    case 'report.section.set': {
+      const sec = state.report.sections[op.id];
+      return sec ? { type: 'report.section.set', id: op.id, patch: priorOf(sec, op.patch) } : NOOP;
+    }
+    case 'report.section.remove': {
+      const sec = state.report.sections[op.id];
+      if (!sec) return NOOP;
+      const add: Op = { type: 'report.section.add', section: sec };
+      const draft = state.report.drafts[op.id];
+      return draft
+        ? { type: 'batch', ops: [add, { type: 'report.draft.set', key: op.id, draft }] }
+        : add;
+    }
+    case 'report.layout.set':
+      return { type: 'report.layout.set', layout: state.report.layout };
+    case 'report.draft.set':
+      return hasReportText(state, op.key)
+        ? { type: 'report.draft.set', key: op.key, draft: state.report.drafts[op.key] ?? null }
+        : NOOP;
     case 'batch': {
       const inverses: Op[] = [];
       let s = state;

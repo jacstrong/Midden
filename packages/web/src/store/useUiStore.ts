@@ -34,6 +34,7 @@ export type ModalState =
     }
   | { kind: 'case' }
   | { kind: 'menu' }
+  | { kind: 'archive' }
   | {
       kind: 'attach-upload';
       targetKind: 'event' | 'host';

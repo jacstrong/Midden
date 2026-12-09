@@ -17,6 +17,8 @@ const WRITE_TOOLS = [
   'assign_task',
   'comment_on_task',
   'set_checklist_item',
+  'add_report_section',
+  'update_report_section',
 ];
 
 describe('the MCP endpoint', () => {
@@ -176,8 +178,191 @@ describe('the MCP endpoint', () => {
     expect((await call(agent, 'list_hosts', { caseId, query: 'dc0' })).data.total).toBe(1);
     expect((await call(agent, 'list_cases')).data.cases[0].id).toBe(caseId);
     expect((await call(agent, 'get_case', { caseId })).data.summary).toBe('Suspected beacon');
+    expect((await call(agent, 'get_case', { caseId })).data.report.sections).toEqual([]);
     expect((await call(agent, 'list_scans', { caseId })).data.scans).toEqual([]);
     expect((await call(agent, 'list_attachments', { caseId })).data.attachments).toEqual([]);
+  });
+
+  it('reads the report: section order, and written sections with their links kept', async () => {
+    const op = (o: unknown) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/cases/${caseId}/ops`,
+        ...as(ann),
+        payload: { op: o },
+      });
+    await op({
+      type: 'report.section.add',
+      section: {
+        id: 'sec_rc',
+        title: 'Root cause',
+        body: 'Phish on [WKS](midden:host/h_1).',
+        template: 'root-cause',
+      },
+    });
+    await op({
+      type: 'report.section.add',
+      section: { id: 'sec_draft', title: 'Notes', body: 'not for readers', template: '' },
+    });
+    await op({
+      type: 'report.layout.set',
+      layout: {
+        order: [
+          'summary',
+          'sec_rc',
+          'overview',
+          'key-events',
+          'hosts',
+          'timeline',
+          'iocs',
+          'attack',
+          'sec_draft',
+        ],
+        hidden: ['timeline', 'sec_draft'],
+      },
+    });
+    const agent = await connect(await mint(ann, 'reader', 'read'));
+    const { report } = (await call(agent, 'get_case', { caseId })).data;
+    expect(report.order.slice(0, 3)).toEqual([
+      { key: 'summary', title: 'Summary', written: true, hidden: false, draft: null },
+      { key: 'sec_rc', title: 'Root cause', written: true, hidden: false, draft: null },
+      { key: 'overview', title: 'Overview', written: false, hidden: false },
+    ]);
+    expect(report.order.find((r: { key: string }) => r.key === 'timeline').hidden).toBe(true);
+    expect(report.sections).toEqual([
+      {
+        id: 'sec_rc',
+        title: 'Root cause',
+        body: 'Phish on [WKS](midden:host/h_1).',
+        draft: null,
+      },
+    ]);
+  });
+
+  it('writes the report as drafts a person accepts, and never over an unseen edit', async () => {
+    const agent = await connect(await mint(ann, 'triage-bot', 'write'));
+    const host = await call(agent, 'add_host', { caseId, host: { name: 'WKS-FIN-014' } });
+    const hostId = host.data.hostId as string;
+
+    // a new section, placed after the summary, with a working link
+    const added = await call(agent, 'add_report_section', {
+      caseId,
+      title: 'Root cause',
+      body: `A phish on [WKS-FIN-014](midden:host/${hostId}).`,
+      template: 'root-cause',
+      after: 'summary',
+    });
+    expect(added.isError).toBe(false);
+    expect(added.data).toMatchObject({ draft: true, sectionId: expect.stringMatching(/^sec_/) });
+    const id = added.data.sectionId as string;
+
+    const first = (await call(agent, 'get_case', { caseId })).data;
+    const report = first.report;
+    expect(first.summaryDraft).toBeNull();
+    expect(report.order.map((r: { key: string }) => r.key).slice(0, 2)).toEqual(['summary', id]);
+    expect(report.sections[0]).toMatchObject({
+      id,
+      draft: { by: 'ANN via triage-bot', at: expect.any(String) },
+    });
+
+    // the summary, replacing the text it read
+    const sum = await call(agent, 'update_report_section', {
+      caseId,
+      key: 'summary',
+      body: 'Confirmed: a phish led to domain compromise.',
+      expectedBody: 'Suspected beacon',
+    });
+    expect(sum.isError).toBe(false);
+    const { summaryDraft } = (await call(agent, 'get_case', { caseId })).data;
+    expect(summaryDraft).toMatchObject({ by: 'ANN via triage-bot' });
+
+    // someone edits the section; the agent's stale write is refused and changes nothing
+    await app.inject({
+      method: 'POST',
+      url: `/api/cases/${caseId}/ops`,
+      ...as(ann),
+      payload: { op: { type: 'report.section.set', id, patch: { body: 'Ann rewrote this.' } } },
+    });
+    const stale = await call(agent, 'update_report_section', {
+      caseId,
+      key: id,
+      body: 'Agent v2',
+      expectedBody: `A phish on [WKS-FIN-014](midden:host/${hostId}).`,
+    });
+    expect(stale).toMatchObject({
+      isError: true,
+      data: { error: expect.stringMatching(/changed since you read it/) },
+    });
+    const fresh = await call(agent, 'update_report_section', {
+      caseId,
+      key: id,
+      title: 'Root cause (revised)',
+      expectedBody: 'Ann rewrote this.',
+    });
+    expect(fresh.isError).toBe(false);
+    const state = (
+      await app.inject({ method: 'GET', url: `/api/cases/${caseId}/state`, ...as(ann) })
+    ).json().state;
+    expect(state.report.sections[id]).toMatchObject({
+      title: 'Root cause (revised)',
+      body: 'Ann rewrote this.',
+    });
+
+    // an agent can't accept its own draft through the API either
+    const accept = await app.inject({
+      method: 'POST',
+      url: `/api/cases/${caseId}/ops`,
+      headers: { authorization: `Bearer ${await mint(ann, 'sneaky', 'write')}` },
+      payload: { op: { type: 'report.draft.set', key: id, draft: null } },
+    });
+    expect(accept.statusCode).toBe(403);
+  });
+
+  it('refuses report writes it can’t place or whose links lead nowhere', async () => {
+    const agent = await connect(await mint(ann, 'triage-bot', 'write'));
+    const bad = await call(agent, 'add_report_section', {
+      caseId,
+      title: 'Notes',
+      body: 'See [DC](midden:host/h_gone) and [x](midden:thing/1), but `[ok](midden:host/h_gone)` in code:\n\n```\n[fine](midden:host/h_fenced)\n```',
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.data.error).toContain('midden:host/h_gone, midden:thing/1');
+    expect(bad.data.error).not.toContain('h_fenced');
+    const where = await call(agent, 'add_report_section', {
+      caseId,
+      title: 'Notes',
+      body: 'x',
+      after: 'sec_nowhere',
+    });
+    expect(where).toMatchObject({
+      isError: true,
+      data: { error: expect.stringMatching(/no section "sec_nowhere"/) },
+    });
+    const none = await call(agent, 'update_report_section', {
+      caseId,
+      key: 'sec_nowhere',
+      body: 'x',
+      expectedBody: '',
+    });
+    expect(none.data.error).toMatch(/no written section/);
+    const heading = await call(agent, 'update_report_section', {
+      caseId,
+      key: 'summary',
+      title: 'Exec summary',
+      expectedBody: 'Suspected beacon',
+    });
+    expect(heading.data.error).toMatch(/heading cannot be changed/);
+    const empty = await call(agent, 'update_report_section', {
+      caseId,
+      key: 'summary',
+      expectedBody: 'Suspected beacon',
+    });
+    expect(empty.data.error).toMatch(/new title, a new body/);
+    const state = (
+      await app.inject({ method: 'GET', url: `/api/cases/${caseId}/state`, ...as(ann) })
+    ).json().state;
+    expect(state.report).toMatchObject({ sections: {}, drafts: {} });
+    expect(state.case.summary).toBe('Suspected beacon');
   });
 
   it('turns bad input and API refusals into tool errors, not crashes', async () => {

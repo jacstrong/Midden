@@ -4,7 +4,17 @@
  * exact v1 shapes, so a v2 file still opens in the old prototype (which ignores `schema`).
  */
 import { z } from 'zod';
-import type { AttachmentMeta, CaseState, Event, Host, Link, ScanMeta } from '../domain/types.js';
+import type {
+  AttachmentMeta,
+  CaseState,
+  Event,
+  Host,
+  Link,
+  ReportLayout,
+  ReportSection,
+  ScanMeta,
+  ReportDraft,
+} from '../domain/types.js';
 import { linkKey } from '../domain/types.js';
 import {
   AttachmentMetaSchema,
@@ -12,10 +22,14 @@ import {
   EventSchema,
   HostSchema,
   LinkSchema,
+  ReportDraftSchema,
+  ReportKeySchema,
+  ReportLayoutSchema,
+  ReportSectionSchema,
   ScanMetaSchema,
 } from '../domain/schemas.js';
 import { uid } from '../domain/ids.js';
-import { emptyState } from '../ops/reducer.js';
+import { emptyState, hasReportText } from '../ops/reducer.js';
 import type { Op } from '../ops/ops.js';
 import { CASE_SCHEMA_V1, CASE_SCHEMA_V2 } from '../schema/versions.js';
 import { toEpoch } from '../time/time.js';
@@ -46,6 +60,13 @@ export interface CaseFileV2 {
   scans: ScanFileEntry[];
   links: Link[];
   attachments: AttachmentFileEntry[];
+  /** Written report sections and their order. Absent in v1 files and early v2 files. */
+  report: {
+    sections: ReportSection[];
+    layout: ReportLayout | null;
+    /** Agent drafts nobody has accepted, by section key. Absent in older files. */
+    drafts?: Record<string, ReportDraft>;
+  };
 }
 
 export interface ImportReport {
@@ -55,7 +76,12 @@ export interface ImportReport {
   scans: number;
   links: number;
   attachments: number;
-  remapped: Array<{ kind: 'host' | 'event' | 'scan' | 'attachment'; from: string; to: string }>;
+  sections: number;
+  remapped: Array<{
+    kind: 'host' | 'event' | 'scan' | 'attachment' | 'section';
+    from: string;
+    to: string;
+  }>;
   dropped: Array<{ kind: string; index: number; reason: string }>;
 }
 
@@ -74,6 +100,13 @@ const Envelope = z.object({
   scans: z.array(z.unknown()).optional(),
   links: z.array(z.unknown()).optional(),
   attachments: z.array(z.unknown()).optional(),
+  report: z.unknown().optional(),
+});
+
+const ReportEnvelope = z.object({
+  sections: z.array(z.unknown()).optional(),
+  layout: z.unknown().optional(),
+  drafts: z.unknown().optional(),
 });
 
 const ScanEntrySchema = ScanMetaSchema.extend({ hosts: z.array(ScanHostSchema).optional() });
@@ -104,6 +137,7 @@ export function readCaseFile(
     scans: 0,
     links: 0,
     attachments: 0,
+    sections: 0,
     remapped: [],
     dropped: [],
   };
@@ -204,7 +238,59 @@ export function readCaseFile(
     report.attachments++;
   });
 
+  readReport(d.report, state, report);
+
   return { state, terrain, attachmentData, report };
+}
+
+/**
+ * Written sections and layout. A malformed layout falls back to the default order rather than
+ * failing the import; the sections themselves are what an analyst would hate to lose.
+ */
+function readReport(raw: unknown, state: CaseState, report: ImportReport): void {
+  if (raw === undefined || raw === null) return;
+  const env = ReportEnvelope.safeParse(raw);
+  if (!env.success)
+    return void report.dropped.push({ kind: 'report', index: 0, reason: firstIssue(env.error) });
+  (env.data.sections ?? []).forEach((rawSection, index) => {
+    const parsed = ReportSectionSchema.safeParse(rawSection);
+    if (!parsed.success)
+      return void report.dropped.push({
+        kind: 'section',
+        index,
+        reason: firstIssue(parsed.error),
+      });
+    let id = parsed.data.id;
+    if (state.report.sections[id]) {
+      // The first section keeps the id the layout names; the copy is appended at the end.
+      const fresh = uid('sec');
+      report.remapped.push({ kind: 'section', from: id, to: fresh });
+      id = fresh;
+    }
+    state.report.sections[id] = { ...parsed.data, id };
+    report.sections++;
+  });
+  readDrafts(env.data.drafts, state, report);
+  if (env.data.layout === undefined || env.data.layout === null) return;
+  const layout = ReportLayoutSchema.safeParse(env.data.layout);
+  if (layout.success) state.report.layout = layout.data;
+  else report.dropped.push({ kind: 'layout', index: 0, reason: firstIssue(layout.error) });
+}
+
+/**
+ * Agent drafts travel with the file, so text nobody accepted stays marked. A section copied
+ * under a new id (a duplicate id in the file) keeps its original's mark too.
+ */
+function readDrafts(raw: unknown, state: CaseState, report: ImportReport): void {
+  if (raw === undefined || raw === null) return;
+  const drafts = z.record(ReportKeySchema, ReportDraftSchema).safeParse(raw);
+  if (!drafts.success)
+    return void report.dropped.push({ kind: 'drafts', index: 0, reason: firstIssue(drafts.error) });
+  for (const [key, draft] of Object.entries(drafts.data))
+    if (hasReportText(state, key)) state.report.drafts[key] = draft;
+  for (const r of report.remapped)
+    if (r.kind === 'section' && drafts.data[r.from])
+      state.report.drafts[r.to] = drafts.data[r.from]!;
 }
 
 /** Events in timeline order: by instant, then id for stability. */
@@ -241,6 +327,11 @@ export function writeCaseFile(state: CaseState, opts: WriteOptions = {}): CaseFi
       const data = opts.attachmentData?.[a.id];
       return data ? { ...a, data } : { ...a };
     }),
+    report: {
+      sections: Object.values(state.report.sections),
+      layout: state.report.layout,
+      drafts: state.report.drafts,
+    },
   };
 }
 
@@ -261,5 +352,13 @@ export function mergeOps(current: CaseState, incoming: CaseState): Op {
       ops.push({ type: 'link.set', hostId: l.hostId, ip: l.ip });
   for (const a of Object.values(incoming.attachments))
     if (!current.attachments[a.id]) ops.push({ type: 'attachment.add', att: a });
+  // New sections land at the end of the current order; the incoming layout is not merged.
+  // An added section keeps its agent-draft mark. The current summary wins, and so does its mark.
+  for (const sec of Object.values(incoming.report.sections))
+    if (!current.report.sections[sec.id]) {
+      ops.push({ type: 'report.section.add', section: sec });
+      const draft = incoming.report.drafts[sec.id];
+      if (draft) ops.push({ type: 'report.draft.set', key: sec.id, draft });
+    }
   return { type: 'batch', ops };
 }

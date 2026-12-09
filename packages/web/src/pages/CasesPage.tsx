@@ -4,6 +4,7 @@ import { useRoute } from '../lib/router';
 import { useSession } from '../store/useSession';
 import { toast } from '../store/useToasts';
 import { HostedChrome } from '../components/HostedChrome';
+import { ArchiveDialog, type ArchiveTarget } from '../components/ArchiveDialog';
 
 export function CasesPage() {
   const navigate = useRoute((s) => s.navigate);
@@ -14,6 +15,7 @@ export function CasesPage() {
   const [name, setName] = useState('');
   const [number, setNumber] = useState('');
   const [error, setError] = useState('');
+  const [exporting, setExporting] = useState<ArchiveTarget | null>(null);
 
   const [tick, setTick] = useState(0);
   const load = (): void => setTick((t) => t + 1);
@@ -148,6 +150,17 @@ export function CasesPage() {
                   <td>{c.access.role ?? '—'}</td>
                   <td className="ts">{c.modifiedAt.replace('T', ' ').slice(0, 19)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
+                    <button
+                      className="btn sm ghost"
+                      data-testid="case-export"
+                      title="Download everything about this case as a zip"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExporting({ kind: 'server', caseId: c.id, name: c.name });
+                      }}
+                    >
+                      Export
+                    </button>{' '}
                     {c.access.manage && (
                       <button
                         className="btn sm ghost"
@@ -166,6 +179,7 @@ export function CasesPage() {
           </table>
         )}
       </div>
+      {exporting && <ArchiveDialog target={exporting} onClose={() => setExporting(null)} />}
     </HostedChrome>
   );
 }

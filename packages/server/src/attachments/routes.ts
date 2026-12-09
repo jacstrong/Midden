@@ -4,7 +4,7 @@
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { AttachmentMeta, Op } from '@midden/core';
+import { attachmentTargetExists, type AttachmentMeta, type Op } from '@midden/core';
 import { accessOrThrow } from '../cases/routes.js';
 import { actorOf } from '../app.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
@@ -13,7 +13,8 @@ import { TooLargeError } from '../blobs/store.js';
 import { dangerReason, safeFilename, sniffMime } from './mime.js';
 import { INFECTED_PASSWORD, crc32Of, encryptedZipLength, encryptedZipStream } from './zip.js';
 
-const TargetKind = z.enum(['event', 'host']);
+/** `section`: a written report section's id, or `summary`. */
+const TargetKind = z.enum(['event', 'host', 'section']);
 
 interface AttachmentRow {
   id: string;
@@ -22,7 +23,7 @@ interface AttachmentRow {
   size: number;
   mime: string;
   name: string;
-  target_kind: 'event' | 'host';
+  target_kind: AttachmentMeta['target']['kind'];
   target_id: string;
   uploaded_by: string;
   created_at: string;
@@ -101,12 +102,11 @@ export async function attachmentRoutes(app: FastifyInstance): Promise<void> {
     if (stored.size === 0) await fail(badRequest('The uploaded file is empty'));
     const kind = TargetKind.safeParse(targetKind);
     if (!kind.success || !targetId)
-      await fail(badRequest('targetKind (event|host) and targetId are required'));
+      await fail(badRequest('targetKind (event|host|section) and targetId are required'));
 
     const rt = app.runtimes.get(caseId);
-    const exists =
-      kind.data === 'event' ? !!rt.state.events[targetId!] : !!rt.state.hosts[targetId!];
-    if (!exists) await fail(notFound(`No such ${kind.data} in this case`));
+    if (!attachmentTargetExists(rt.state, { kind: kind.data!, id: targetId! }))
+      await fail(notFound(`No such ${kind.data} in this case`));
 
     // Per-case quota keeps one investigation from filling the volume.
     const used = Number(

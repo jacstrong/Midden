@@ -89,7 +89,7 @@ export const ScanMetaSchema = ScanFieldsSchema.extend({ id: z.string().min(1) })
 export const LinkSchema = z.object({ hostId: z.string().min(1), ip: z.string().min(1) });
 
 export const AttachmentTargetSchema = z.object({
-  kind: z.enum(['event', 'host']),
+  kind: z.enum(['event', 'host', 'section']),
   id: z.string().min(1),
 });
 export const AttachmentMetaSchema = z.object({
@@ -112,6 +112,38 @@ export const AttachmentMetaSchema = z.object({
   dangerous: z.boolean().default(false),
 });
 
+export const MAX_REPORT_SECTIONS = 100;
+export const MAX_SECTION_TITLE = 200;
+export const MAX_SECTION_BODY = 100_000;
+/** Built-in keys plus every possible section, with room for stale keys. */
+const MAX_LAYOUT_KEYS = 2 * MAX_REPORT_SECTIONS;
+
+export const ReportSectionFieldsSchema = z.object({
+  title: z.string().max(MAX_SECTION_TITLE).default(''),
+  body: z.string().max(MAX_SECTION_BODY).default(''),
+  template: z.string().max(64).default(''),
+});
+export const ReportSectionSchema = ReportSectionFieldsSchema.extend({ id: z.string().min(1) });
+
+export const ReportLayoutSchema = z.object({
+  order: z.array(z.string().min(1)).max(MAX_LAYOUT_KEYS),
+  hidden: z.array(z.string().min(1)).max(MAX_LAYOUT_KEYS),
+});
+
+/** `summary` or a written section's id. */
+export const ReportKeySchema = z.string().min(1).max(64);
+
+export const ReportDraftSchema = z.object({
+  by: z.string().max(300),
+  at: z.string().max(40),
+});
+
+export const ReportStateSchema = z.object({
+  sections: z.record(z.string(), ReportSectionSchema),
+  layout: ReportLayoutSchema.nullable(),
+  drafts: z.record(ReportKeySchema, ReportDraftSchema).default({}),
+});
+
 export const CaseStateSchema = z.object({
   case: CaseMetaSchema,
   hosts: z.record(z.string(), HostSchema),
@@ -119,6 +151,7 @@ export const CaseStateSchema = z.object({
   scans: z.record(z.string(), ScanMetaSchema),
   links: z.record(z.string(), LinkSchema),
   attachments: z.record(z.string(), AttachmentMetaSchema),
+  report: ReportStateSchema,
 });
 
 /*
@@ -174,6 +207,13 @@ export const EventPatchSchema = z
     tags: z.array(z.string()),
     evidence: s,
     notes: s,
+  })
+  .partial();
+export const ReportSectionPatchSchema = z
+  .object({
+    title: s.max(MAX_SECTION_TITLE),
+    body: s.max(MAX_SECTION_BODY),
+    template: s.max(64),
   })
   .partial();
 /** Only the note is editable after upload; the bytes, hashes and danger flag are the record. */
