@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   browserOffset,
   CONFIDENCE,
@@ -27,6 +27,7 @@ import { Modal } from './Modal';
 import { CreateTaskButton } from '../tasks/CaseTasks';
 import { Datalist, Field, Fieldset } from './fields';
 import { Attachments } from './Attachments';
+import { EventHistory } from './EventHistory';
 import { useCaseStore } from '../store/useCaseStore';
 import { useUiStore } from '../store/useUiStore';
 import { toast } from '../store/useToasts';
@@ -175,16 +176,18 @@ export function EventEditor({ id, draft }: EventEditorProps) {
   const touches = useCaseStore((s) => (id ? s.remoteTouches[id] : undefined));
   const clearTouches = useCaseStore((s) => s.clearTouches);
   const canEdit = useCaseStore((s) => s.access.edit);
+  const hasHistory = useCaseStore((s) => s.capabilities.history);
   const { closeModal, openModal, select } = useUiStore();
   const sorted = useSortedEvents();
   const isNew = !id;
-  const original = useMemo<Event>(() => {
+  // Fixed for the life of the editor (it is keyed by id), except after a revert made from
+  // its own History, which reloads it when there are no unsaved edits.
+  const [original, setOriginal] = useState<Event>(() => {
     const base = id ? state.events[id] : undefined;
     const prev = sorted[sorted.length - 1];
     const seed = base ?? blankEvent(prev?.hostId ?? Object.keys(state.hosts)[0] ?? '');
     return draft ? { ...seed, ...draft, id: seed.id } : seed;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  });
   const [form, setForm] = useState<Form>(() => toForm(original));
   const [baseSeq] = useState(() => useCaseStore.getState().seq);
   const [tsErr, setTsErr] = useState('');
@@ -226,6 +229,22 @@ export function EventEditor({ id, draft }: EventEditorProps) {
   const close = (): void => {
     clearTouches(original.id);
     closeModal();
+  };
+  /** A revert from this event's History has landed: show it, unless that would lose edits. */
+  const reverted = (): void => {
+    const now = useCaseStore.getState().state.events[original.id];
+    if (!now) {
+      toast('The event no longer exists');
+      close();
+      return;
+    }
+    if (JSON.stringify(form) !== JSON.stringify(toForm(original))) {
+      toast('Reverted. The form still shows your unsaved edits; reopen the event to see it.');
+      return;
+    }
+    setOriginal(now);
+    setForm(toForm(now));
+    clearTouches(original.id);
   };
   const mark = (field: string): { className?: string; title?: string } =>
     touches?.[field]
@@ -588,6 +607,7 @@ export function EventEditor({ id, draft }: EventEditorProps) {
           Raw timestamp <code>{original.ts}</code> · epoch {toEpoch(original.ts)}
         </div>
       )}
+      {!isNew && hasHistory && <EventHistory eventId={original.id} onReverted={reverted} />}
     </Modal>
   );
 }

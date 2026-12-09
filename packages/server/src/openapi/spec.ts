@@ -759,7 +759,7 @@ const routes: RouteDoc[] = [
     tag: 'History',
     summary: 'The operation log',
     description:
-      'The audit trail of every change. Without a cursor, returns the oldest page; pass `before` to page back from the newest. Add `format=csv` to download every change as a CSV, oldest first (`limit` and `before` are ignored).',
+      'The audit trail of every change. Without a cursor, returns the oldest page; pass `before` to page back from the newest. Pass `entity` for one event, host, scan, attachment or report section: only the ops that add, change or remove it (including batches and reverts that do). Add `format=csv` to download every change as a CSV, oldest first (`limit` and `before` are ignored).',
     query: z.object({
       after: z.coerce.number().int().optional().meta({ description: 'Return ops after this seq.' }),
       before: z.coerce
@@ -768,6 +768,11 @@ const routes: RouteDoc[] = [
         .optional()
         .meta({ description: 'Return the newest ops before this seq.' }),
       limit: z.coerce.number().int().min(1).max(2000).default(200),
+      entity: z
+        .string()
+        .min(1)
+        .optional()
+        .meta({ description: 'Only the ops that touch the entity with this id.' }),
       format: z.enum(['csv']).optional(),
     }),
     response: z.object({ ops: z.array(ref('OpRecord')), seq: z.number().int() }),

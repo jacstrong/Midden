@@ -472,7 +472,7 @@ The operation log: how a case changes.
 
 The operation log.
 
-The audit trail of every change. Without a cursor, returns the oldest page; pass `before` to page back from the newest. Add `format=csv` to download every change as a CSV, oldest first (`limit` and `before` are ignored).
+The audit trail of every change. Without a cursor, returns the oldest page; pass `before` to page back from the newest. Pass `entity` for one event, host, scan, attachment or report section: only the ops that add, change or remove it (including batches and reverts that do). Add `format=csv` to download every change as a CSV, oldest first (`limit` and `before` are ignored).
 
 **Access:** Any API token, or a session.
 
@@ -483,6 +483,7 @@ The audit trail of every change. Without a cursor, returns the oldest page; pass
 | `after` | integer |  |
 | `before` | integer |  |
 | `limit` | integer | Default `200`. |
+| `entity` | string |  |
 | `format` | `csv` |  |
 
 **200**
