@@ -16,6 +16,8 @@ import { useCaseStore } from '../store/useCaseStore';
 import { useUiStore, type ModalState } from '../store/useUiStore';
 import { toast } from '../store/useToasts';
 import { deleteHost } from '../lib/caseActions';
+import { copyText } from '../lib/clipboard';
+import { hostUrl, useRoute } from '../lib/router';
 
 export interface HostEditorProps {
   id: string | null;
@@ -39,6 +41,11 @@ function blankHost(): Host {
   };
 }
 
+/** The first address in an IP field that may hold several ("10.0.0.5, 10.0.0.6"). */
+export function firstAddress(ip: string): string {
+  return ip.split(/[\s,;]+/).find(Boolean) ?? '';
+}
+
 export function diffHost(original: Host, next: HostFields): Patch<HostFields> {
   const patch: Patch<HostFields> = {};
   for (const k of Object.keys(next) as (keyof HostFields)[]) {
@@ -59,6 +66,7 @@ export function HostEditor({ id, after, returnTo }: HostEditorProps) {
   const touches = useCaseStore((s) => (id ? s.remoteTouches[id] : undefined));
   const clearTouches = useCaseStore((s) => s.clearTouches);
   const canEdit = useCaseStore((s) => s.access.edit);
+  const caseId = useCaseStore((s) => s.caseId);
   const { closeModal, openModal } = useUiStore();
   const isNew = !id;
   const original = useMemo<Host>(() => (id ? state.hosts[id] : undefined) ?? blankHost(), [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,6 +80,14 @@ export function HostEditor({ id, after, returnTo }: HostEditorProps) {
     if (returnTo) openModal(returnTo);
     else closeModal();
   };
+  const copyLink = async (): Promise<void> => {
+    if (!caseId) return;
+    const r = useRoute.getState().route;
+    const url = hostUrl(caseId, original.id, r.kind === 'case' ? r.view : undefined);
+    if (await copyText(url)) toast('Link copied');
+    // No clipboard here (plain http on a bare IP has no async clipboard): show it to copy by hand.
+    else window.prompt('Copy this link to the host', url);
+  };
   const mark = (field: string): { className?: string; title?: string } =>
     touches?.[field]
       ? {
@@ -82,7 +98,7 @@ export function HostEditor({ id, after, returnTo }: HostEditorProps) {
 
   const save = async (): Promise<void> => {
     const fields: HostFields = {
-      name: f.name.trim() || 'UNNAMED-' + original.id.slice(-4),
+      name: f.name.trim() || firstAddress(f.ip) || 'UNNAMED-' + original.id.slice(-4),
       ip: f.ip.trim(),
       os: f.os.trim(),
       role: f.role.trim(),
@@ -121,19 +137,32 @@ export function HostEditor({ id, after, returnTo }: HostEditorProps) {
       title={isNew ? 'Add host' : 'Edit host'}
       onClose={cancel}
       head={
-        !isNew &&
-        canEdit && (
+        !isNew && (
           <>
-            <CreateTaskButton hostId={original.id} title={`Investigate ${original.name}`} />
-            <button
-              className="btn sm mag"
-              onClick={() => {
-                closeModal();
-                deleteHost(original.id);
-              }}
-            >
-              Delete
-            </button>
+            {caseId && (
+              <button
+                className="btn sm ghost"
+                onClick={() => void copyLink()}
+                title="Copy a link to this host"
+                data-testid="host-copy-link"
+              >
+                Copy link
+              </button>
+            )}
+            {canEdit && (
+              <>
+                <CreateTaskButton hostId={original.id} title={`Investigate ${original.name}`} />
+                <button
+                  className="btn sm mag"
+                  onClick={() => {
+                    closeModal();
+                    deleteHost(original.id);
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
           </>
         )
       }
@@ -167,7 +196,7 @@ export function HostEditor({ id, after, returnTo }: HostEditorProps) {
             type="text"
             id="hName"
             value={f.name}
-            placeholder="WKS-FIN-014"
+            placeholder={firstAddress(f.ip) || 'WKS-FIN-014'}
             onChange={(e) => set('name', e.target.value)}
             {...mark('name')}
           />

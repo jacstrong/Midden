@@ -13,8 +13,14 @@ export type Route =
   | { kind: 'settings' }
   | { kind: 'tokens' }
   | { kind: 'password' }
-  /** A case view; `eventId` opens that event's editor over it. */
-  | { kind: 'case'; caseId: string; view: CaseView; eventId?: string | undefined }
+  /** A case view; `eventId` or `hostId` opens that event's or host's editor over it. */
+  | {
+      kind: 'case';
+      caseId: string;
+      view: CaseView;
+      eventId?: string | undefined;
+      hostId?: string | undefined;
+    }
   /** A task board or table; `taskNum` opens that task's drawer over it. */
   | { kind: 'tasks'; viewId: string; taskNum: number | null }
   /** Counts for leads: open work, throughput, cycle time, burndown. */
@@ -28,10 +34,12 @@ export type Route =
 const isView = (v: string | undefined): v is ViewId => !!v && (VIEW_IDS as string[]).includes(v);
 const isCaseView = (v: string | undefined): v is CaseView =>
   !!v && (CASE_VIEWS as string[]).includes(v);
+/** The path segment before an item id in a case route: `e` for an event, `h` for a host. */
+const isItemMark = (v: string | undefined): v is 'e' | 'h' => v === 'e' || v === 'h';
 
 /**
- * Hash routes work from file:// too. Hosted: #/cases, #/c/<id>/<view>[/e/<eventId>] (or #/c/<id>/e/<eventId>
- * for a bare event link), #/tasks/<view>[/t/<num>], #/tasks/insights,
+ * Hash routes work from file:// too. Hosted: #/cases, #/c/<id>/<view>[/e/<eventId>|/h/<hostId>] (or
+ * #/c/<id>/e/<eventId> and #/c/<id>/h/<hostId> for a bare event or host link), #/tasks/<view>[/t/<num>], #/tasks/insights,
  * #/teams, #/playbooks, #/inbox[/prefs], #/users, #/settings, #/login. Standalone: #/<view>.
  */
 export function parseRoute(hash: string, mode: 'server' | 'standalone'): Route {
@@ -67,11 +75,18 @@ export function parseRoute(hash: string, mode: 'server' | 'standalone'): Route {
     case 'c': {
       const caseId = parts[1];
       if (!caseId) return { kind: 'cases' };
-      const view = isCaseView(parts[2]) ? parts[2] : 'graph';
-      // #/c/<id>/e/<eventId> or #/c/<id>/<view>/e/<eventId>
-      const e = parts[2] === 'e' ? 3 : parts[3] === 'e' ? 4 : -1;
-      const eventId = e > 0 && parts[e] ? decodeURIComponent(parts[e]) : undefined;
-      return eventId ? { kind: 'case', caseId, view, eventId } : { kind: 'case', caseId, view };
+      // #/c/<id>/<e|h>/<itemId> or #/c/<id>/<view>/<e|h>/<itemId>
+      const at = isItemMark(parts[2]) ? 2 : isItemMark(parts[3]) ? 3 : -1;
+      const mark = at > 0 ? parts[at] : undefined;
+      const raw = at > 0 ? parts[at + 1] : undefined;
+      const itemId = raw ? decodeURIComponent(raw) : undefined;
+      // a bare host link lands on the hosts tab; everything else on the graph
+      const fallback: CaseView = at === 2 && mark === 'h' ? 'hosts' : 'graph';
+      const view = isCaseView(parts[2]) ? parts[2] : fallback;
+      if (!itemId) return { kind: 'case', caseId, view };
+      return mark === 'h'
+        ? { kind: 'case', caseId, view, hostId: itemId }
+        : { kind: 'case', caseId, view, eventId: itemId };
     }
     default:
       return { kind: 'cases' };
@@ -93,7 +108,14 @@ export function routeHash(r: Route): string {
     case 'password':
       return '#/password';
     case 'case':
-      return `#/c/${r.caseId}/${r.view}` + (r.eventId ? `/e/${encodeURIComponent(r.eventId)}` : '');
+      return (
+        `#/c/${r.caseId}/${r.view}` +
+        (r.eventId
+          ? `/e/${encodeURIComponent(r.eventId)}`
+          : r.hostId
+            ? `/h/${encodeURIComponent(r.hostId)}`
+            : '')
+      );
     case 'tasks':
       return `#/tasks/${r.viewId}` + (r.taskNum ? `/t/${r.taskNum}` : '');
     case 'insights':
@@ -164,4 +186,9 @@ export function goToView(view: CaseView): void {
 /** The address of an event in a hosted case, as it would appear in the address bar. */
 export function eventUrl(caseId: string, eventId: string, view: CaseView = 'graph'): string {
   return location.href.split('#')[0] + routeHash({ kind: 'case', caseId, view, eventId });
+}
+
+/** The address of a host in a hosted case, as it would appear in the address bar. */
+export function hostUrl(caseId: string, hostId: string, view: CaseView = 'hosts'): string {
+  return location.href.split('#')[0] + routeHash({ kind: 'case', caseId, view, hostId });
 }

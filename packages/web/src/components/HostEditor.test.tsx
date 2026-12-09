@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { demoCaseState, type Op } from '@midden/core';
 import { HostEditor } from './HostEditor';
 import { useCaseStore } from '../store/useCaseStore';
+import { useRoute } from '../lib/router';
 
 async function seed(): Promise<Op[]> {
   await useCaseStore.getState().replace(demoCaseState());
@@ -40,6 +41,44 @@ describe('HostEditor', () => {
     expect(op.host.ip).toBe('10.1.1.1');
     expect(op.host.status).toBe('suspect');
     expect(after).toHaveBeenCalledWith(op.host.id);
+  });
+
+  it('names a host after its first address when no name is given', async () => {
+    const sent = await seed();
+    render(<HostEditor id={null} />);
+    fireEvent.change(screen.getByLabelText('IP address(es)'), {
+      target: { value: ' 10.9.8.7, 10.9.8.8' },
+    });
+    expect(screen.getByLabelText('Hostname')).toHaveAttribute('placeholder', '10.9.8.7');
+    fireEvent.click(screen.getByTestId('host-save'));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const op = sent[0]!;
+    if (op.type !== 'host.add') throw new Error();
+    expect(op.host.name).toBe('10.9.8.7');
+  });
+
+  it('copies a link to the host from the case view it was opened in', async () => {
+    await seed();
+    useCaseStore.setState({ caseId: 'c1' });
+    useRoute.setState({ route: { kind: 'case', caseId: 'c1', view: 'timeline' } });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<HostEditor id="h_vpn" />);
+    fireEvent.click(screen.getByTestId('host-copy-link'));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]![0]).toMatch(/#\/c\/c1\/timeline\/h\/h_vpn$/);
+    useCaseStore.setState({ caseId: null });
+  });
+
+  it('offers no link without a hosted case, or for a host not yet saved', async () => {
+    await seed();
+    const { unmount } = render(<HostEditor id="h_vpn" />);
+    expect(screen.queryByTestId('host-copy-link')).toBeNull();
+    unmount();
+    useCaseStore.setState({ caseId: 'c1' });
+    render(<HostEditor id={null} />);
+    expect(screen.queryByTestId('host-copy-link')).toBeNull();
+    useCaseStore.setState({ caseId: null });
   });
 
   it('names unnamed hosts', async () => {
