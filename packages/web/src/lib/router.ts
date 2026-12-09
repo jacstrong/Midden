@@ -29,6 +29,13 @@ export type Route =
   | { kind: 'playbooks' }
   /** Notifications, or the preferences for them. */
   | { kind: 'inbox'; tab: 'inbox' | 'prefs' }
+  /** The kiosks you manage (lazy-loaded). */
+  | { kind: 'kiosks' }
+  /**
+   * A kiosk on this screen: `kioskId` plays it under your own session (a second monitor);
+   * null is a screen paired to a kiosk, or waiting to be paired.
+   */
+  | { kind: 'kiosk'; kioskId: string | null }
   | { kind: 'standalone'; view: ViewId };
 
 const isView = (v: string | undefined): v is ViewId => !!v && (VIEW_IDS as string[]).includes(v);
@@ -59,6 +66,10 @@ export function parseRoute(hash: string, mode: 'server' | 'standalone'): Route {
       return { kind: 'password' };
     case 'teams':
       return { kind: 'teams' };
+    case 'kiosks':
+      return { kind: 'kiosks' };
+    case 'kiosk':
+      return { kind: 'kiosk', kioskId: parts[1] ? decodeURIComponent(parts[1]) : null };
     case 'playbooks':
       return { kind: 'playbooks' };
     case 'inbox':
@@ -122,6 +133,10 @@ export function routeHash(r: Route): string {
       return '#/tasks/insights';
     case 'teams':
       return '#/teams';
+    case 'kiosks':
+      return '#/kiosks';
+    case 'kiosk':
+      return r.kioskId ? `#/kiosk/${encodeURIComponent(r.kioskId)}` : '#/kiosk';
     case 'playbooks':
       return '#/playbooks';
     case 'inbox':

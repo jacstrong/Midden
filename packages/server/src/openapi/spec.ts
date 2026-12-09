@@ -25,7 +25,10 @@ import {
   NOTIFY_KINDS,
   NotifyPrefsPatchSchema,
   WEBHOOK_EVENTS,
+  KioskConfigSchema,
+  KioskInputSchema,
 } from '@midden/core';
+import { ClaimBody, KioskSettingsBody } from '../kiosks/routes.js';
 import { CreateTokenBody } from '../auth/tokenRoutes.js';
 import { BannerBody } from '../admin/banner.js';
 import { tokenMayUse } from '../auth/tokens.js';
@@ -189,6 +192,33 @@ const named = {
       description: 'Set by MIDDEN_BANNER_TEXT on the server, so it cannot be changed here.',
     }),
     updatedAt: z.string().nullable(),
+  }),
+  KioskInput: KioskInputSchema,
+  KioskClaim: ClaimBody,
+  KioskSettings: KioskSettingsBody,
+  Kiosk: z.object({
+    id: z.string(),
+    name: z.string(),
+    ownerId: z.string(),
+    ownerName: z.string(),
+    config: KioskConfigSchema,
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  }),
+  KioskLive: z.object({
+    index: z.number().int(),
+    paused: z.boolean(),
+    interval: z.number().int().nullable(),
+    startedAt: z.string(),
+    endsAt: z.string().nullable(),
+    lockedUntil: z.string().nullable(),
+    players: z.number().int(),
+  }),
+  KioskDevice: z.object({
+    id: z.string(),
+    name: z.string(),
+    createdAt: z.string(),
+    lastSeenAt: z.string().nullable(),
   }),
   Team: z.object({
     id: z.string(),
@@ -413,7 +443,8 @@ type Tag =
   | 'Teams'
   | 'Tasks'
   | 'Notifications'
-  | 'Webhooks';
+  | 'Webhooks'
+  | 'Kiosks';
 
 interface RouteDoc {
   method: 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -654,6 +685,140 @@ const routes: RouteDoc[] = [
       'Empty text turns the banner off. Refused with 409 `locked` while MIDDEN_BANNER_TEXT is set on the server.',
     body: 'BannerBody',
     response: ref('AdminBanner'),
+  },
+  {
+    method: 'get',
+    path: '/api/kiosks',
+    tag: 'Kiosks',
+    summary: 'Kiosks you manage (admins: every kiosk)',
+    response: z.object({ kiosks: z.array(ref('Kiosk')), settings: ref('KioskSettings') }),
+  },
+  {
+    method: 'post',
+    path: '/api/kiosks',
+    tag: 'Kiosks',
+    summary: 'Make a kiosk',
+    description:
+      'Every case and team its screens name must be visible to you, since the kiosk shows them on a shared screen.',
+    body: 'KioskInput',
+    status: 201,
+    response: z.object({ kiosk: ref('Kiosk') }),
+  },
+  {
+    method: 'get',
+    path: '/api/kiosks/{id}',
+    tag: 'Kiosks',
+    summary: 'A kiosk, which screen it is on, and the screens paired to it',
+    response: z.object({
+      kiosk: ref('Kiosk'),
+      live: ref('KioskLive'),
+      devices: z.array(ref('KioskDevice')),
+      banner: ref('Banner').nullable().meta({
+        description:
+          'The banner the kiosk shows: the server’s, unless the kiosk turns it off (an environment banner always shows).',
+      }),
+    }),
+  },
+  {
+    method: 'put',
+    path: '/api/kiosks/{id}',
+    tag: 'Kiosks',
+    summary: 'Change a kiosk (owner or admin)',
+    body: 'KioskInput',
+    response: z.object({ kiosk: ref('Kiosk') }),
+  },
+  {
+    method: 'delete',
+    path: '/api/kiosks/{id}',
+    tag: 'Kiosks',
+    summary: 'Delete a kiosk and unpair its screens (owner or admin)',
+    response: z.object({ ok: z.literal(true) }),
+  },
+  {
+    method: 'post',
+    path: '/api/kiosks/{id}/devices',
+    tag: 'Kiosks',
+    summary: 'Pair a waiting screen to this kiosk by the code it shows',
+    description: 'Refused with 409 `pairing_off` unless an admin has turned on kiosk pairing.',
+    body: 'KioskClaim',
+    response: z.object({ ok: z.literal(true) }),
+  },
+  {
+    method: 'delete',
+    path: '/api/kiosks/{id}/devices/{deviceId}',
+    tag: 'Kiosks',
+    summary: 'Unpair a screen',
+    response: z.object({ ok: z.literal(true) }),
+  },
+  {
+    method: 'get',
+    path: '/api/kiosks/{id}/tasks',
+    tag: 'Kiosks',
+    summary: 'Task counts for one of the kiosk’s task-summary screens',
+    query: z.object({ team: z.string() }),
+    response: z.object({ summary: z.record(z.string(), z.unknown()) }),
+  },
+  {
+    method: 'get',
+    path: '/api/admin/kiosk-settings',
+    tag: 'Admin',
+    summary: 'Whether screens may pair as kiosks from the sign-in page (admin)',
+    response: ref('KioskSettings'),
+  },
+  {
+    method: 'put',
+    path: '/api/admin/kiosk-settings',
+    tag: 'Admin',
+    summary: 'Turn kiosk pairing on or off (admin)',
+    description: 'While pairing is off, paired screens stop working until it is turned on again.',
+    body: 'KioskSettings',
+    response: ref('KioskSettings'),
+  },
+  {
+    method: 'get',
+    path: '/api/kiosk/available',
+    tag: 'Kiosks',
+    open: true,
+    summary: 'Whether the sign-in page offers to make this screen a kiosk',
+    response: z.object({ pairing: z.boolean() }),
+  },
+  {
+    method: 'post',
+    path: '/api/kiosk/pair',
+    tag: 'Kiosks',
+    open: true,
+    summary: 'Start pairing this screen: returns the code to show',
+    description: 'Sets a short-lived cookie that the poll below exchanges for the screen’s own.',
+    response: z.object({ state: z.literal('waiting'), code: z.string(), expiresAt: z.string() }),
+  },
+  {
+    method: 'get',
+    path: '/api/kiosk/pair',
+    tag: 'Kiosks',
+    open: true,
+    summary: 'Poll whether this screen has been paired',
+    response: z.object({
+      state: z.enum(['waiting', 'paired', 'expired']),
+      code: z.string().optional(),
+      expiresAt: z.string().optional(),
+      kioskId: z.string().optional(),
+    }),
+  },
+  {
+    method: 'get',
+    path: '/api/kiosk/device',
+    tag: 'Kiosks',
+    open: true,
+    summary: 'The kiosk this paired screen shows',
+    response: z.object({ kioskId: z.string(), name: z.string() }),
+  },
+  {
+    method: 'post',
+    path: '/api/kiosk/unpair',
+    tag: 'Kiosks',
+    open: true,
+    summary: 'Stop this screen being a kiosk',
+    response: z.object({ ok: z.literal(true) }),
   },
   {
     method: 'get',
@@ -1557,6 +1722,11 @@ export function openApiDocument(): Json {
         name: 'Webhooks',
         description:
           'Chat messages (Rocket.Chat format) about task changes, per team or for every task.',
+      },
+      {
+        name: 'Kiosks',
+        description:
+          'Shared screens that cycle through views of cases and teams. Browser sessions only; live control is over the socket.',
       },
     ],
     paths,

@@ -33,6 +33,9 @@ export * from './tasks/bulk.js';
 export * from './tasks/notify.js';
 export * from './tasks/insights.js';
 
+export * from './kiosk/kiosk.js';
+export * from './views/replay.js';
+
 export * from './codec/casefile.js';
 export { demoCaseState, DEMO_SUMMARY } from './demo/demoCase.js';
 

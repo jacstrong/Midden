@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { emptyState } from '@midden/core';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
@@ -45,6 +45,13 @@ import { TokensPage } from './pages/TokensPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { toast } from './store/useToasts';
 
+// Kiosks load on demand, so the bundle every page downloads stays the same size. The
+// standalone file has no kiosks, so the build leaves them out of it altogether.
+const hosted = __MIDDEN_MODE__ === 'server';
+const KioskRoute = hosted ? lazy(() => import('./kiosk/KioskRoute')) : () => null;
+const KiosksPage = hosted ? lazy(() => import('./kiosk/KiosksPage')) : () => null;
+const loading = <div className="empty">Loading…</div>;
+
 export function App() {
   useHashRouter();
   useKeyboard();
@@ -54,7 +61,15 @@ export function App() {
     document.documentElement.dataset.version = __MIDDEN_VERSION__;
     if (__MIDDEN_MODE__ === 'standalone') runWorkerSelfTest();
   }, []);
+  const route = useRoute((s) => s.route);
   if (__MIDDEN_MODE__ === 'standalone') return <StandaloneApp />;
+  // A kiosk screen has its own banner rule and no sign-in page in front of it.
+  if (route.kind === 'kiosk')
+    return (
+      <Suspense fallback={loading}>
+        <KioskRoute kioskId={route.kioskId} />
+      </Suspense>
+    );
   return (
     <>
       <ClassificationBanner />
@@ -117,6 +132,12 @@ function HostedApp() {
       return <PlaybooksPage />;
     case 'inbox':
       return <InboxPage tab={route.tab} />;
+    case 'kiosks':
+      return (
+        <Suspense fallback={loading}>
+          <KiosksPage />
+        </Suspense>
+      );
     case 'case':
       return <HostedCase caseId={route.caseId} history={route.view === 'history'} />;
     default:

@@ -1,7 +1,6 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   byId,
-  G,
   CONFIDENCE,
   hostLabel,
   hostName,
@@ -19,9 +18,13 @@ import { useFilteredEvents, useSelectedEvent } from '../lib/selectors';
 import { loadDemo } from '../lib/caseActions';
 import { trunc } from '../lib/format';
 import { EmptyState } from './EmptyState';
+import { BranchGraphSvg } from './BranchGraphSvg';
 import { Tag } from '../components/cells';
 import { HostOrderControls } from '../components/HostOrderControls';
 import { useHostViewPrefs } from '../lib/hostViewPrefs';
+
+// The replay loads only when someone presses Replay.
+const ReplayView = lazy(() => import('../replay/ReplayView'));
 
 const CONF = byId(CONFIDENCE);
 const SEV = byId(SEVERITY);
@@ -34,6 +37,7 @@ export function GraphView() {
   const total = Object.keys(state.events).length;
   const { sort, group } = useHostViewPrefs((s) => s.graph);
   const bits = useHostViewPrefs((s) => s.bits);
+  const [replay, setReplay] = useState(false);
   const layout = useMemo(
     () =>
       layoutBranchGraph(
@@ -63,6 +67,15 @@ export function GraphView() {
         Show every host lane
       </label>
       <HostOrderControls view="graph" sortLabel="Order lanes" />
+      <button
+        className="btn"
+        onClick={() => setReplay(true)}
+        disabled={!events.length}
+        title="Draw the graph event by event"
+        data-testid="graph-replay"
+      >
+        ▶ Replay
+      </button>
       <span className="sp" />
       <span style={{ color: 'var(--dim)', fontSize: 10, letterSpacing: '.14em' }}>
         {events.length} EVENTS · {tzLabel(tz)}
@@ -111,202 +124,29 @@ export function GraphView() {
     );
   }
 
+  if (replay)
+    return (
+      <Suspense fallback={<div className="empty">Loading the replay…</div>}>
+        <ReplayView
+          state={state}
+          events={events}
+          tz={tz}
+          mode="app"
+          scope="case"
+          order={{ sort, group, bits }}
+          onClose={() => setReplay(false)}
+        />
+      </Suspense>
+    );
+
   const used = new Set(events.map((e) => e.tactic).filter(Boolean));
-  const { lanes, groups, nodes, pivots, breaks, rowsY, width, height } = layout;
-  const headH = groups.length ? 142 : 120;
+  const { rowsY, width, height } = layout;
 
   return (
     <>
       {bar}
       <div style={{ minWidth: width + 560 }}>
-        <div className="lanehead" style={{ height: headH }}>
-          {groups.map((g) => {
-            // A group's band runs halfway into the gap on each side, so a one-lane group
-            // still has room for a subnet label.
-            const half = (G.LW + G.GAP) / 2;
-            const left = Math.max(0, g.x0 - half + 4);
-            return (
-              <div
-                key={'grp' + g.key}
-                className="lanegrp"
-                title={g.label}
-                data-testid="graph-lane-group"
-                style={{
-                  left,
-                  width: g.x1 + half - 4 - left,
-                  color: g.color ?? 'var(--dim)',
-                }}
-              >
-                {g.label}
-              </div>
-            );
-          })}
-          {lanes.map((l) => (
-            <div key={l.key}>
-              <div
-                className="lanelbl"
-                title={l.meta.name + (l.meta.ip ? ' · ' + l.meta.ip : '')}
-                style={{ left: l.x + 4, color: l.meta.color }}
-              >
-                <b>{trunc(l.meta.name, 20)}</b>
-                {l.meta.ip && <s>{l.meta.ip}</s>}
-              </div>
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: 0,
-                  left: l.x - 3,
-                  width: 6,
-                  height: 6,
-                  background: l.meta.color,
-                }}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="gbody" style={{ height }}>
-          <div className="seps">
-            {breaks.map((b) => (
-              <div key={b.label}>
-                <div className="daysep" style={{ top: b.y }} />
-                <div className="daylbl" style={{ top: b.y - 7, left: width + 10 }}>
-                  {b.label}
-                </div>
-              </div>
-            ))}
-          </div>
-          <svg className="gsvg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-            <defs>
-              <marker
-                id="mArrow"
-                viewBox="0 0 8 8"
-                refX="6"
-                refY="4"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto"
-              >
-                <path d="M0,0 L8,4 L0,8 z" fill="#ff2e88" />
-              </marker>
-            </defs>
-            {groups.slice(1).map((g, i) => (
-              <line
-                key={'gs' + g.key}
-                x1={(groups[i]!.x1 + g.x0) / 2}
-                y1={0}
-                x2={(groups[i]!.x1 + g.x0) / 2}
-                y2={height}
-                stroke="rgba(120, 200, 255, 0.16)"
-                strokeDasharray="2 4"
-              />
-            ))}
-            {lanes.map((l) => (
-              <line
-                key={'g' + l.key}
-                x1={l.x}
-                y1={0}
-                x2={l.x}
-                y2={height}
-                stroke={l.meta.color}
-                strokeOpacity={0.09}
-                strokeWidth={1}
-              />
-            ))}
-            {lanes.map(
-              (l) =>
-                l.spine && (
-                  <g key={'s' + l.key}>
-                    <line
-                      x1={l.x}
-                      y1={l.spine[0]}
-                      x2={l.x}
-                      y2={l.spine[1]}
-                      stroke={l.meta.color}
-                      strokeOpacity={0.18}
-                      strokeWidth={7}
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1={l.x}
-                      y1={l.spine[0]}
-                      x2={l.x}
-                      y2={l.spine[1]}
-                      stroke={l.meta.color}
-                      strokeOpacity={0.85}
-                      strokeWidth={1.6}
-                    />
-                    <circle
-                      cx={l.x}
-                      cy={l.spine[0] - 14}
-                      r={2.5}
-                      fill={l.meta.color}
-                      fillOpacity={0.8}
-                    />
-                    <line
-                      x1={l.x - 4}
-                      y1={l.spine[1] + 13}
-                      x2={l.x + 4}
-                      y2={l.spine[1] + 13}
-                      stroke={l.meta.color}
-                      strokeOpacity={0.6}
-                      strokeWidth={1.6}
-                    />
-                  </g>
-                ),
-            )}
-            {pivots.map((p) => (
-              <g key={'p' + p.eventId}>
-                <path
-                  d={`M${p.from.x},${p.from.y} C${p.c1.x},${p.c1.y} ${p.c2.x},${p.c2.y} ${p.to.x},${p.to.y}`}
-                  fill="none"
-                  stroke="#ff2e88"
-                  strokeWidth={1.5}
-                  strokeDasharray="5 3"
-                  strokeOpacity={0.9}
-                  markerEnd="url(#mArrow)"
-                />
-                <circle cx={p.from.x} cy={p.from.y} r={3} fill="#ff2e88" />
-              </g>
-            ))}
-            {nodes.map((n) => (
-              <g key={n.event.id} data-testid="graph-node">
-                {n.selected && (
-                  <circle
-                    cx={n.x}
-                    cy={n.y}
-                    r={n.r + 7}
-                    fill="none"
-                    stroke="#22e8ff"
-                    strokeWidth={1.2}
-                    strokeOpacity={0.9}
-                  />
-                )}
-                {n.event.key && (
-                  <circle
-                    cx={n.x}
-                    cy={n.y}
-                    r={n.r + 4}
-                    fill="none"
-                    stroke="#ffb020"
-                    strokeWidth={1.2}
-                    strokeDasharray="2 3"
-                  />
-                )}
-                <circle cx={n.x} cy={n.y} r={n.r + 3} fill={n.fill} fillOpacity={0.22} />
-                <circle cx={n.x} cy={n.y} r={n.r} fill={n.fill} stroke={n.stroke} strokeWidth={2} />
-                <circle
-                  className="hit"
-                  cx={n.x}
-                  cy={n.y}
-                  r={15}
-                  fill="transparent"
-                  onClick={() => select(n.event.id)}
-                >
-                  <title>{`${fmtTs(n.event, tz, true)}\n${hostName(state, n.event.hostId)}${n.event.user ? '  ·  ' + n.event.user : ''}\n${n.event.activity || n.event.indicator || ''}`}</title>
-                </circle>
-              </g>
-            ))}
-          </svg>
+        <BranchGraphSvg state={state} layout={layout} tz={tz} onSelect={select}>
           <div className="rows" style={{ marginLeft: width, height, minWidth: 520 }}>
             {events.map((e, i) => {
               const t = TACTIC_BY_ID[e.tactic];
@@ -344,7 +184,7 @@ export function GraphView() {
               );
             })}
           </div>
-        </div>
+        </BranchGraphSvg>
       </div>
       <Inspector />
       <div className="legend">

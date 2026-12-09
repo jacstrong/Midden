@@ -43,6 +43,15 @@ export function HostedChrome({ title, children }: { title: string; children: Rea
           >
             Teams
           </button>
+          {user?.role !== 'viewer' && (
+            <button
+              className="btn ghost"
+              onClick={() => navigate({ kind: 'kiosks' })}
+              data-testid="nav-kiosks"
+            >
+              Kiosks
+            </button>
+          )}
           {user?.role === 'admin' && (
             <>
               <button

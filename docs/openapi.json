@@ -67,6 +67,10 @@
     {
       "name": "Webhooks",
       "description": "Chat messages (Rocket.Chat format) about task changes, per team or for every task."
+    },
+    {
+      "name": "Kiosks",
+      "description": "Shared screens that cycle through views of cases and teams. Browser sessions only; live control is over the socket."
     }
   ],
   "paths": {
@@ -1093,6 +1097,832 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminBanner"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosks": {
+      "get": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Kiosks you manage (admins: every kiosk)",
+        "operationId": "get_kiosks",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kiosks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Kiosk"
+                      }
+                    },
+                    "settings": {
+                      "$ref": "#/components/schemas/KioskSettings"
+                    }
+                  },
+                  "required": [
+                    "kiosks",
+                    "settings"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Make a kiosk",
+        "description": "Every case and team its screens name must be visible to you, since the kiosk shows them on a shared screen.",
+        "operationId": "post_kiosks",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kiosk": {
+                      "$ref": "#/components/schemas/Kiosk"
+                    }
+                  },
+                  "required": [
+                    "kiosk"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosks/{id}": {
+      "get": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "A kiosk, which screen it is on, and the screens paired to it",
+        "operationId": "get_kiosks_id",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kiosk": {
+                      "$ref": "#/components/schemas/Kiosk"
+                    },
+                    "live": {
+                      "$ref": "#/components/schemas/KioskLive"
+                    },
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/KioskDevice"
+                      }
+                    },
+                    "banner": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Banner"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kiosk",
+                    "live",
+                    "devices",
+                    "banner"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Change a kiosk (owner or admin)",
+        "operationId": "put_kiosks_id",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kiosk": {
+                      "$ref": "#/components/schemas/Kiosk"
+                    }
+                  },
+                  "required": [
+                    "kiosk"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Delete a kiosk and unpair its screens (owner or admin)",
+        "operationId": "delete_kiosks_id",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosks/{id}/devices": {
+      "post": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Pair a waiting screen to this kiosk by the code it shows",
+        "description": "Refused with 409 `pairing_off` unless an admin has turned on kiosk pairing.",
+        "operationId": "post_kiosks_id_devices",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskClaim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosks/{id}/devices/{deviceId}": {
+      "delete": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Unpair a screen",
+        "operationId": "delete_kiosks_id_devices_deviceId",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosks/{id}/tasks": {
+      "get": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Task counts for one of the kiosk’s task-summary screens",
+        "operationId": "get_kiosks_id_tasks",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "summary": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "summary"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/kiosk-settings": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Whether screens may pair as kiosks from the sign-in page (admin)",
+        "operationId": "get_admin_kiosk_settings",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Turn kiosk pairing on or off (admin)",
+        "description": "While pairing is off, paired screens stop working until it is turned on again.",
+        "operationId": "put_admin_kiosk_settings",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/available": {
+      "get": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Whether the sign-in page offers to make this screen a kiosk",
+        "operationId": "get_kiosk_available",
+        "x-midden-token": "open",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pairing": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "pairing"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/pair": {
+      "post": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Start pairing this screen: returns the code to show",
+        "description": "Sets a short-lived cookie that the poll below exchanges for the screen’s own.",
+        "operationId": "post_kiosk_pair",
+        "x-midden-token": "open",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "const": "waiting"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "code",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Poll whether this screen has been paired",
+        "operationId": "get_kiosk_pair",
+        "x-midden-token": "open",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "waiting",
+                        "paired",
+                        "expired"
+                      ]
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    },
+                    "kioskId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/device": {
+      "get": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "The kiosk this paired screen shows",
+        "operationId": "get_kiosk_device",
+        "x-midden-token": "open",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kioskId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kioskId",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kiosk/unpair": {
+      "post": {
+        "tags": [
+          "Kiosks"
+        ],
+        "summary": "Stop this screen being a kiosk",
+        "operationId": "post_kiosk_unpair",
+        "x-midden-token": "open",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8614,6 +9444,402 @@
           "color",
           "locked",
           "updatedAt"
+        ]
+      },
+      "KioskInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "config": {
+            "type": "object",
+            "properties": {
+              "screens": {
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "graph",
+                        "map",
+                        "replay",
+                        "clock",
+                        "daynight",
+                        "activity",
+                        "tasks",
+                        "retro"
+                      ]
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 3600
+                    },
+                    "caseId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "teamId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "replayScope": {
+                      "type": "string",
+                      "enum": [
+                        "case",
+                        "branch",
+                        "auto"
+                      ]
+                    },
+                    "replaySeconds": {
+                      "type": "integer",
+                      "minimum": 10,
+                      "maximum": 600
+                    },
+                    "replayStepSeconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 60
+                    },
+                    "replayHostId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "zones": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          },
+                          "tz": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "tz"
+                        ]
+                      }
+                    },
+                    "retroStyle": {
+                      "type": "string",
+                      "enum": [
+                        "grid",
+                        "sun",
+                        "rain",
+                        "lava"
+                      ]
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 3,
+                      "maximum": 30
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "seconds"
+                  ]
+                }
+              },
+              "showBanner": {
+                "type": "boolean"
+              },
+              "reduceMotion": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "screens",
+              "showBanner",
+              "reduceMotion"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "config"
+        ]
+      },
+      "KioskClaim": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 16
+          },
+          "name": {
+            "default": "Kiosk screen",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "KioskSettings": {
+        "type": "object",
+        "properties": {
+          "pairing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pairing"
+        ]
+      },
+      "Kiosk": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "config": {
+            "type": "object",
+            "properties": {
+              "screens": {
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "graph",
+                        "map",
+                        "replay",
+                        "clock",
+                        "daynight",
+                        "activity",
+                        "tasks",
+                        "retro"
+                      ]
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 3600
+                    },
+                    "caseId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "teamId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "replayScope": {
+                      "type": "string",
+                      "enum": [
+                        "case",
+                        "branch",
+                        "auto"
+                      ]
+                    },
+                    "replaySeconds": {
+                      "type": "integer",
+                      "minimum": 10,
+                      "maximum": 600
+                    },
+                    "replayStepSeconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 60
+                    },
+                    "replayHostId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "zones": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          },
+                          "tz": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "tz"
+                        ]
+                      }
+                    },
+                    "retroStyle": {
+                      "type": "string",
+                      "enum": [
+                        "grid",
+                        "sun",
+                        "rain",
+                        "lava"
+                      ]
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 3,
+                      "maximum": 30
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "seconds"
+                  ]
+                }
+              },
+              "showBanner": {
+                "type": "boolean"
+              },
+              "reduceMotion": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "screens",
+              "showBanner",
+              "reduceMotion"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "ownerId",
+          "ownerName",
+          "config",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "KioskLive": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lockedUntil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "players": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "index",
+          "paused",
+          "interval",
+          "startedAt",
+          "endsAt",
+          "lockedUntil",
+          "players"
+        ]
+      },
+      "KioskDevice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "createdAt",
+          "lastSeenAt"
         ]
       },
       "Team": {

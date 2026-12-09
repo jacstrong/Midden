@@ -10,12 +10,17 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sso, setSso] = useState<{ enabled: boolean; issuer: string | null } | null>(null);
+  /** An admin lets screens with nobody signed in pair as kiosks. */
+  const [kiosk, setKiosk] = useState(false);
 
   useEffect(() => {
     let alive = true;
     api<{ enabled: boolean; issuer: string | null }>('GET', '/api/auth/oidc/enabled')
       .then((r) => alive && setSso(r))
       .catch(() => alive && setSso({ enabled: false, issuer: null }));
+    api<{ pairing: boolean }>('GET', '/api/kiosk/available')
+      .then((r) => alive && setKiosk(r.pairing))
+      .catch(() => {});
     return () => {
       alive = false;
     };
@@ -77,6 +82,11 @@ export function LoginPage() {
               data-testid="sso-login"
             >
               Sign in with SSO
+            </a>
+          )}
+          {kiosk && (
+            <a className="btn ghost" href="#/kiosk" data-testid="kiosk-login">
+              Use this screen as a kiosk
             </a>
           )}
           <span className="sp" />

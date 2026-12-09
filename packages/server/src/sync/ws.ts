@@ -17,6 +17,7 @@ import { actorOf } from '../app.js';
 import { caseAccess } from '../auth/permissions.js';
 import { newId, nowIso } from '../lib/ids.js';
 import type { CaseRuntime } from '../cases/runtime.js';
+import { canManageKiosk, getKiosk } from '../kiosks/store.js';
 
 const presenceByCase = new Map<string, Map<string, PresenceEntry>>();
 
@@ -44,6 +45,10 @@ export async function wsRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     const user = req.user;
+    /** A paired kiosk screen: it reads the cases its kiosk shows and nothing else. */
+    const device = req.kioskDevice;
+    /** Kiosks this socket shows as a player (only those may send keyboard control). */
+    const playing = new Set<string>();
     const opActor = actorOf(req);
     const actor = { id: opActor.id, name: opActor.name };
     const clientId = newId('c');
@@ -89,11 +94,11 @@ export async function wsRoutes(app: FastifyInstance): Promise<void> {
             msg.caseId,
           );
           const access = row ? caseAccess(app.db, user, row) : null;
-          if (!row || !access?.read) {
+          if (!row || !access?.read || (device && !device.caseIds.has(row.id))) {
             send({ t: 'error', message: 'No such case' });
             return;
           }
-          canEdit = access.edit && req.token?.scope !== 'read';
+          canEdit = access.edit && req.token?.scope !== 'read' && !device;
           rt = app.runtimes.get(row.id);
           rt.clients.set(clientId, {
             id: clientId,
@@ -105,8 +110,11 @@ export async function wsRoutes(app: FastifyInstance): Promise<void> {
           } else {
             send({ t: 'ops', ops: rt.opsAfter(msg.lastSeq) });
           }
-          room().set(clientId, { user: actor, view: 'graph', since: nowIso() });
-          broadcastPresence();
+          // A wall screen isn't a person working on the case: it stays out of the presence strip.
+          if (!device) {
+            room().set(clientId, { user: actor, view: 'graph', since: nowIso() });
+            broadcastPresence();
+          }
           return;
         }
         case 'op': {
@@ -141,6 +149,7 @@ export async function wsRoutes(app: FastifyInstance): Promise<void> {
           leave();
           return;
         case 'tasks.hello':
+          if (device) return;
           app.taskChannel.join({
             id: clientId,
             user,
@@ -151,7 +160,8 @@ export async function wsRoutes(app: FastifyInstance): Promise<void> {
         case 'tasks.op': {
           const reject = (code: RejectCode, message: string): void =>
             send({ t: 'tasks.reject', clientOpId: msg.clientOpId, code, message });
-          if (!app.taskChannel.has(clientId)) return reject('perm', 'Send tasks.hello first');
+          if (device || !app.taskChannel.has(clientId))
+            return reject('perm', 'Send tasks.hello first');
           if (req.token?.scope === 'read') return reject('readonly', 'This API token is read-only');
           const r = app.tasks.appendOp(opActor, msg.op, {
             user,
@@ -169,8 +179,46 @@ export async function wsRoutes(app: FastifyInstance): Promise<void> {
           });
           return;
         }
+        case 'kiosk.watch': {
+          const kiosk = getKiosk(app.db, msg.kioskId);
+          const allowed = device
+            ? kiosk?.id === device.kioskId && msg.role === 'player'
+            : !!kiosk && !req.token && canManageKiosk(user, kiosk);
+          if (!kiosk || !allowed) {
+            send({ t: 'kiosk.reject', kioskId: msg.kioskId, message: 'No such kiosk' });
+            return;
+          }
+          if (msg.role === 'player') playing.add(kiosk.id);
+          app.kioskHub.watch(kiosk, {
+            id: clientId,
+            role: msg.role,
+            deviceId: device?.deviceId ?? null,
+            send: (m) => send(m),
+            close: () => socket.close(4401, 'unpaired'),
+          });
+          return;
+        }
+        case 'kiosk.unwatch':
+          playing.delete(msg.kioskId);
+          app.kioskHub.unwatch(msg.kioskId, clientId);
+          return;
+        case 'kiosk.control': {
+          const kiosk = getKiosk(app.db, msg.kioskId);
+          // A screen only reports its own keyboard; people control kiosks they manage.
+          const allowed = device
+            ? kiosk?.id === device.kioskId && !!msg.local
+            : !!kiosk && !req.token && canManageKiosk(user, kiosk);
+          if (!kiosk || !allowed) {
+            send({ t: 'kiosk.reject', kioskId: msg.kioskId, message: 'No such kiosk' });
+            return;
+          }
+          const local = !!msg.local && playing.has(kiosk.id);
+          const r = app.kioskHub.control(kiosk, msg.action, local);
+          if (!r.ok) send({ t: 'kiosk.reject', kioskId: kiosk.id, message: r.message });
+          return;
+        }
         case 'presence': {
-          if (!rt) return;
+          if (!rt || device) return;
           room().set(clientId, {
             user: actor,
             view: msg.view,
@@ -190,6 +238,7 @@ export async function wsRoutes(app: FastifyInstance): Promise<void> {
       closed = true;
       leave();
       app.taskChannel.leave(clientId);
+      app.kioskHub.leaveAll(clientId);
     };
     socket.on('close', gone);
     socket.on('error', gone);

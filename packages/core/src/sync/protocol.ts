@@ -8,6 +8,7 @@ import { OpSchema, type Op } from '../ops/ops.js';
 import type { TaskOp } from '../tasks/ops.js';
 import type { NotificationView } from '../tasks/notify.js';
 import type { Task, TaskComment, TaskState } from '../tasks/types.js';
+import { KioskActionSchema, type Kiosk, type KioskAction, type KioskLive } from '../kiosk/kiosk.js';
 
 export interface Actor {
   id: string;
@@ -83,6 +84,11 @@ export type ClientMessage =
   /** Join the task channel; the server answers with a snapshot of what this user may see. */
   | { t: 'tasks.hello' }
   | { t: 'tasks.op'; clientOpId: string; baseSeq: number; op: unknown }
+  /** Follow a kiosk's live state: as the screen showing it, or as someone controlling it. */
+  | { t: 'kiosk.watch'; kioskId: string; role: 'player' | 'controller' }
+  | { t: 'kiosk.unwatch'; kioskId: string }
+  /** `local` marks a key pressed on the kiosk itself; remote control then waits a while. */
+  | { t: 'kiosk.control'; kioskId: string; action: KioskAction; local?: boolean | undefined }
   | { t: 'ping' };
 
 export type ServerMessage =
@@ -122,6 +128,10 @@ export type ServerMessage =
       notification?: NotificationView | undefined;
       read?: string[] | 'all' | undefined;
     }
+  | { t: 'kiosk.state'; kioskId: string; live: KioskLive }
+  /** The kiosk was edited (or deleted: null). */
+  | { t: 'kiosk.config'; kioskId: string; kiosk: Kiosk | null }
+  | { t: 'kiosk.reject'; kioskId: string; message: string }
   | { t: 'pong' }
   | { t: 'error'; message: string };
 
@@ -151,6 +161,18 @@ export const ClientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
     clientOpId: z.string().min(1).max(64),
     baseSeq: z.number().int().nonnegative(),
     op: z.unknown(),
+  }),
+  z.object({
+    t: z.literal('kiosk.watch'),
+    kioskId: z.string().min(1).max(64),
+    role: z.enum(['player', 'controller']),
+  }),
+  z.object({ t: z.literal('kiosk.unwatch'), kioskId: z.string().min(1).max(64) }),
+  z.object({
+    t: z.literal('kiosk.control'),
+    kioskId: z.string().min(1).max(64),
+    action: KioskActionSchema,
+    local: z.boolean().optional(),
   }),
   z.object({ t: z.literal('ping') }),
 ]) as unknown as z.ZodType<ClientMessage>;
