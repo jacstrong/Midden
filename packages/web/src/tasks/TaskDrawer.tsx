@@ -252,8 +252,9 @@ function Drawer({
                     useRoute.getState().navigate({
                       kind: 'case',
                       caseId: t.caseId,
-                      view: 'graph',
+                      view: t.eventId || !t.hostId ? 'graph' : 'hosts',
                       eventId: t.eventId || undefined,
+                      hostId: (!t.eventId && t.hostId) || undefined,
                     })
                   }
                 >

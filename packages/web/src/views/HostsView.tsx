@@ -11,11 +11,20 @@ import {
 import { useCaseStore } from '../store/useCaseStore';
 import { useUiStore } from '../store/useUiStore';
 import { useSortedEvents } from '../lib/selectors';
+import { goToView } from '../lib/router';
 import { trunc } from '../lib/format';
 import { Tag } from '../components/cells';
 import { EmptyState } from './EmptyState';
 
 const HS = byId(HOST_STATUS);
+
+/** Open the branch graph showing only this host's events (and pivots into or out of it). */
+export function viewHostInGraph(hostId: string): void {
+  const ui = useUiStore.getState();
+  ui.clearFilters();
+  ui.setFilters({ host: hostId });
+  goToView('graph');
+}
 
 export function HostsView() {
   const state = useCaseStore((s) => s.state);
@@ -133,6 +142,24 @@ export function HostsView() {
                   {trunc(h.notes, 150)}
                 </div>
               )}
+              <div className="hactions">
+                <button
+                  className="btn sm"
+                  disabled={!a.count}
+                  title={
+                    a.count
+                      ? 'Open the branch graph with only this host'
+                      : 'No events on this host yet'
+                  }
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    viewHostInGraph(h.id);
+                  }}
+                  data-testid="host-view-graph"
+                >
+                  View in branch graph
+                </button>
+              </div>
             </div>
           );
         })}

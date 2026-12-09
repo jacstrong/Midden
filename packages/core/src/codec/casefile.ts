@@ -160,7 +160,10 @@ export function readCaseFile(
       }
       obj.id = fresh;
     }
-    if (typeof obj.name !== 'string' || !obj.name) obj.name = 'UNNAMED';
+    if (typeof obj.name !== 'string' || !obj.name.trim()) {
+      const ip = typeof obj.ip === 'string' ? obj.ip.split(/[\s,;]+/).find(Boolean) : undefined;
+      obj.name = ip || 'UNNAMED';
+    }
     const parsed = HostSchema.safeParse(obj);
     if (!parsed.success)
       return void report.dropped.push({ kind: 'host', index, reason: firstIssue(parsed.error) });

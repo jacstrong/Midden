@@ -1035,6 +1035,11 @@ a.src:hover {
   display: block;
   height: 100%;
 }
+.hcard .hactions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
 .hstats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
