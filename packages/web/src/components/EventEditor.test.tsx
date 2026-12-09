@@ -76,7 +76,44 @@ describe('EventEditor', () => {
     fireEvent.click(screen.getByTestId('event-save'));
     await new Promise((r) => setTimeout(r, 10));
     expect(sent).toEqual([]);
-    expect(screen.getByText(/Timestamp not recognised/)).toBeInTheDocument();
+    expect(screen.getByText(/Timestamp not recognized/)).toBeInTheDocument();
+  });
+
+  it('shows what a pasted timestamp was read as, live', async () => {
+    await seedDemo();
+    render(<EventEditor id={null} />);
+    const ts = screen.getByLabelText('Timestamp');
+    fireEvent.change(ts, { target: { value: 'Dec 3, 2026 @ 09:22:07.123' } });
+    fireEvent.change(screen.getByLabelText('Source timezone'), { target: { value: '-300' } });
+    const status = screen.getByTestId('ts-parsed');
+    expect(status).toHaveTextContent('✓ 2026-12-03 14:22:07.123 UTC');
+    expect(status).toHaveTextContent('No zone in the text: read as UTC−05:00');
+
+    fireEvent.change(ts, { target: { value: '2026-12-03T14:22:07Z' } });
+    expect(screen.getByTestId('ts-parsed')).toHaveTextContent('Zone UTC taken from the text');
+
+    fireEvent.change(ts, { target: { value: '2026-12-03 25:00' } });
+    expect(screen.getByTestId('ts-parsed')).toHaveTextContent(
+      '✗ Not recognized. There is no hour 25.',
+    );
+  });
+
+  it('flags a swappable day and month and saves the reading the analyst picks', async () => {
+    const sent = await seedDemo();
+    render(<EventEditor id={null} />);
+    fireEvent.change(screen.getByLabelText('Timestamp'), {
+      target: { value: '3/12/2026 14:22:07' },
+    });
+    expect(screen.getByTestId('ts-parsed')).toHaveTextContent('⚠ 2026-03-12 14:22:07 UTC');
+    expect(screen.getByTestId('ts-parsed')).toHaveTextContent('read as 12 March 2026');
+    fireEvent.click(screen.getByTestId('ts-swap'));
+    expect(screen.getByTestId('ts-parsed')).toHaveTextContent('⚠ 2026-12-03 14:22:07 UTC');
+    expect(screen.getByTestId('ts-swap')).toHaveTextContent('Use 12 March 2026 instead');
+    fireEvent.click(screen.getByTestId('event-save'));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const op = sent[0]!;
+    if (op.type !== 'event.add') throw new Error('expected event.add');
+    expect(op.event.ts).toBe('2026-12-03T14:22:07.000Z');
   });
 
   it('limits techniques to the chosen tactic', async () => {

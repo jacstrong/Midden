@@ -8,9 +8,11 @@ import {
   distinctSources,
   distinctUsers,
   fmtParts,
+  fmtUtc,
   IOC_TYPES,
   isoInput,
-  parseTimestamp,
+  offsetLabel,
+  parseTimestampDetailed,
   PRIVS,
   SEVERITY,
   TACTICS,
@@ -19,6 +21,7 @@ import {
   toEpoch,
   TZ_OPTIONS,
   uid,
+  type DateOrder,
   type Event,
   type EventFields,
   type Patch,
@@ -44,6 +47,8 @@ export interface EventEditorProps {
 interface Form {
   tsText: string;
   offChoice: string;
+  /** How to read a numeric date whose day and month could be swapped. */
+  dateOrder: DateOrder;
   hostId: string;
   srcHostId: string;
   user: string;
@@ -94,6 +99,7 @@ function toForm(e: Event): Form {
   return {
     tsText: isoInput(e),
     offChoice: String(e.off),
+    dateOrder: 'mdy',
     hostId: e.hostId,
     srcHostId: e.srcHostId,
     user: e.user,
@@ -118,11 +124,11 @@ function toForm(e: Event): Form {
 /** Form → event fields. `ts` is null when the timestamp text is unparseable. */
 export function fromForm(f: Form): { fields: EventFields; tsOk: boolean } {
   const off = f.offChoice === 'local' ? browserOffset() : +f.offChoice || 0;
-  const ts = parseTimestamp(f.tsText, f.offChoice === 'local' ? 'local' : off);
+  const parsed = parseForm(f);
   return {
-    tsOk: ts !== null,
+    tsOk: parsed.ok,
     fields: {
-      ts: ts ?? '',
+      ts: parsed.ok ? parsed.iso : '',
       off,
       hostId: f.hostId,
       srcHostId: f.srcHostId,
@@ -147,6 +153,64 @@ export function fromForm(f: Form): { fields: EventFields; tsOk: boolean } {
       key: f.key,
     },
   };
+}
+
+function parseForm(f: Form) {
+  return parseTimestampDetailed(f.tsText, f.offChoice === 'local' ? 'local' : +f.offChoice || 0, {
+    order: f.dateOrder,
+  });
+}
+
+/**
+ * What the timestamp text was read as, live: the instant in UTC, where its zone came from, what
+ * was assumed, and a one-click swap when the day and month could be either way round.
+ */
+function TimestampStatus({ form, onOrder }: { form: Form; onOrder: (order: DateOrder) => void }) {
+  if (!form.tsText.trim()) {
+    return <>ISO, YYYY-MM-DD HH:MM:SS, Kibana, Wireshark, Event Viewer, syslog, or epoch</>;
+  }
+  const r = parseForm(form);
+  if (!r.ok) {
+    return (
+      <span className="ts-parse bad" data-testid="ts-parsed" role="status">
+        ✗ Not recognized. {r.reason}
+      </span>
+    );
+  }
+  const zone = r.format.startsWith('Epoch')
+    ? 'Epoch time is always UTC.'
+    : r.textOffset !== null
+      ? `Zone ${offsetLabel(r.textOffset)} taken from the text; Source timezone not used.`
+      : `No zone in the text: read as ${
+          form.offChoice === 'local'
+            ? offsetLabel(browserOffset(Date.parse(r.iso))) + ' (this browser)'
+            : offsetLabel(+form.offChoice || 0)
+        }, the Source timezone.`;
+  const a = r.ambiguity;
+  return (
+    <span className={'ts-parse ' + (a ? 'warn' : 'ok')} data-testid="ts-parsed" role="status">
+      {a ? '⚠' : '✓'} {fmtUtc(r.iso)} <span className="ts-fmt">· {r.format}</span>
+      <span className="ts-note">{zone}</span>
+      {r.notes.map((n) => (
+        <span className="ts-note" key={n}>
+          {n}
+        </span>
+      ))}
+      {a && (
+        <span className="ts-note ts-amb">
+          Day and month could be swapped: read as {a.reading}.{' '}
+          <button
+            type="button"
+            className="btn sm ghost"
+            onClick={() => onOrder(a.other)}
+            data-testid="ts-swap"
+          >
+            Use {a.otherReading} instead
+          </button>
+        </span>
+      )}
+    </span>
+  );
 }
 
 function withoutId(e: Event): Partial<Event> {
@@ -207,7 +271,7 @@ export function EventEditor({ id, draft }: EventEditorProps) {
   const save = async (): Promise<void> => {
     const { fields, tsOk } = fromForm(form);
     if (!tsOk) {
-      setTsErr('Timestamp not recognised — try 2026-07-14 13:02:41');
+      setTsErr('Timestamp not recognized: try 2026-07-14 13:02:41');
       return;
     }
     if (isNew) {
@@ -369,7 +433,7 @@ export function EventEditor({ id, draft }: EventEditorProps) {
           label="Timestamp"
           htmlFor="eTs"
           span={2}
-          hint={<>ISO, YYYY-MM-DD HH:MM:SS, US format, or epoch seconds/ms</>}
+          hint={<TimestampStatus form={form} onOrder={(o) => set('dateOrder', o)} />}
           error={tsErr}
         >
           <div className="inline">
@@ -378,7 +442,10 @@ export function EventEditor({ id, draft }: EventEditorProps) {
               id="eTs"
               value={form.tsText}
               placeholder="2026-07-14 13:02:41"
-              onChange={(e) => set('tsText', e.target.value)}
+              onChange={(e) => {
+                set('tsText', e.target.value);
+                setTsErr('');
+              }}
             />
             <button className="btn sm" type="button" onClick={setNow}>
               Now
