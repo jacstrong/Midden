@@ -978,6 +978,138 @@
         }
       }
     },
+    "/api/banner": {
+      "get": {
+        "tags": [
+          "Meta"
+        ],
+        "summary": "The classification banner shown at the top of every page",
+        "operationId": "get_banner",
+        "x-midden-token": "open",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "banner": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Banner"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "banner"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/banner": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "The classification banner setting (admin)",
+        "operationId": "get_admin_banner",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBanner"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Set the classification banner (admin)",
+        "description": "Empty text turns the banner off. Refused with 409 `locked` while MIDDEN_BANNER_TEXT is set on the server.",
+        "operationId": "put_admin_banner",
+        "x-midden-token": "none",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BannerBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBanner"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/backup": {
       "get": {
         "tags": [
@@ -8130,6 +8262,67 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "BannerBody": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "color": {
+            "description": "Background colour, #rgb or #rrggbb.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "color"
+        ]
+      },
+      "Banner": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "Background colour as #rrggbb."
+          }
+        },
+        "required": [
+          "text",
+          "color"
+        ]
+      },
+      "AdminBanner": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Empty means no banner."
+          },
+          "color": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "Set by MIDDEN_BANNER_TEXT on the server, so it cannot be changed here."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "color",
+          "locked",
+          "updatedAt"
         ]
       },
       "Team": {

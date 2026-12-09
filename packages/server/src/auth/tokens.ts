@@ -139,6 +139,7 @@ export function bearerToken(header: string | undefined): string | null {
 const TOKEN_ROUTES: Record<string, readonly string[]> = {
   '/api/health': ['GET'],
   '/api/openapi.json': ['GET'],
+  '/api/banner': ['GET'],
   '/api/auth/me': ['GET'],
   '/api/ws': ['GET'],
   '/api/mcp': ['POST', 'GET', 'DELETE'],

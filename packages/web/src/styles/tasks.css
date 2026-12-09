@@ -613,7 +613,7 @@ input.tdtitle:focus {
   }
   .tdrawer {
     position: fixed;
-    inset: 48px 0 0 0;
+    inset: calc(48px + var(--banner-h)) 0 0 0;
     z-index: 30;
     flex-basis: auto;
   }

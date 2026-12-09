@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSession } from '../store/useSession';
 import { api, ApiError } from '../lib/api';
+import { Toasts } from '../components/Toasts';
 
 export function LoginPage() {
   const login = useSession((s) => s.login);
@@ -84,6 +85,7 @@ export function LoginPage() {
           </button>
         </div>
       </form>
+      <Toasts />
     </div>
   );
 }

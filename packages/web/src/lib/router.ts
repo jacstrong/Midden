@@ -9,6 +9,8 @@ export type Route =
   | { kind: 'login' }
   | { kind: 'cases' }
   | { kind: 'users' }
+  /** Server-wide settings (admin): the classification banner. */
+  | { kind: 'settings' }
   | { kind: 'tokens' }
   | { kind: 'password' }
   | { kind: 'case'; caseId: string; view: CaseView }
@@ -28,7 +30,7 @@ const isCaseView = (v: string | undefined): v is CaseView =>
 
 /**
  * Hash routes work from file:// too. Hosted: #/cases, #/c/<id>/<view>, #/tasks/<view>[/t/<num>], #/tasks/insights,
- * #/teams, #/playbooks, #/inbox[/prefs], #/users, #/login. Standalone: #/<view>.
+ * #/teams, #/playbooks, #/inbox[/prefs], #/users, #/settings, #/login. Standalone: #/<view>.
  */
 export function parseRoute(hash: string, mode: 'server' | 'standalone'): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -39,6 +41,8 @@ export function parseRoute(hash: string, mode: 'server' | 'standalone'): Route {
       return { kind: 'login' };
     case 'users':
       return { kind: 'users' };
+    case 'settings':
+      return { kind: 'settings' };
     case 'tokens':
       return { kind: 'tokens' };
     case 'password':
@@ -76,6 +80,8 @@ export function routeHash(r: Route): string {
       return '#/cases';
     case 'users':
       return '#/users';
+    case 'settings':
+      return '#/settings';
     case 'tokens':
       return '#/tokens';
     case 'password':

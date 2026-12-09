@@ -86,6 +86,16 @@ spec:
               value: {{ .Values.config.argon2MemoryKib | quote }}
             - name: MIDDEN_LOG_LEVEL
               value: {{ .Values.config.logLevel | quote }}
+            {{- with .Values.config.banner }}
+            {{- if .text }}
+            - name: MIDDEN_BANNER_TEXT
+              value: {{ .text | quote }}
+            {{- with .color }}
+            - name: MIDDEN_BANNER_COLOR
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             - name: MIDDEN_ADMIN_USER
               value: {{ .Values.admin.username | quote }}
             {{- with .Values.admin.existingSecret }}

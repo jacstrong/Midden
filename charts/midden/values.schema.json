@@ -12,6 +12,24 @@
     "trustProxy": {
       "type": ["boolean", "null"]
     },
+    "config": {
+      "type": "object",
+      "properties": {
+        "banner": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "color": {
+              "type": "string",
+              "pattern": "^($|#[0-9A-Fa-f]{3}$|#[0-9A-Fa-f]{6}$)"
+            }
+          }
+        }
+      }
+    },
     "persistence": {
       "type": "object",
       "properties": {

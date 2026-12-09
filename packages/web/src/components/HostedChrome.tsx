@@ -44,13 +44,22 @@ export function HostedChrome({ title, children }: { title: string; children: Rea
             Teams
           </button>
           {user?.role === 'admin' && (
-            <button
-              className="btn ghost"
-              onClick={() => navigate({ kind: 'users' })}
-              data-testid="nav-users"
-            >
-              Users
-            </button>
+            <>
+              <button
+                className="btn ghost"
+                onClick={() => navigate({ kind: 'users' })}
+                data-testid="nav-users"
+              >
+                Users
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => navigate({ kind: 'settings' })}
+                data-testid="nav-settings"
+              >
+                Settings
+              </button>
+            </>
           )}
           <button
             className="btn ghost"
