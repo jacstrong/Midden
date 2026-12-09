@@ -315,6 +315,32 @@ Empty text turns the banner off. Refused with 409 `locked` while MIDDEN_BANNER_T
 
 [AdminBanner](#adminbanner)
 
+### `GET /api/admin/kiosk-settings`
+
+Whether screens may pair as kiosks from the sign-in page (admin).
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**200**
+
+[KioskSettings](#kiosksettings)
+
+### `PUT /api/admin/kiosk-settings`
+
+Turn kiosk pairing on or off (admin).
+
+While pairing is off, paired screens stop working until it is turned on again.
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**Body** (`application/json`)
+
+[KioskSettings](#kiosksettings)
+
+**200**
+
+[KioskSettings](#kiosksettings)
+
 ### `GET /api/admin/backup`
 
 Download a consistent database backup (admin).
@@ -1470,6 +1496,200 @@ The last 50, newest first. Failed sends are retried after 30 s, 2 min, 10 min, 3
 | --- | --- | --- | --- |
 | `deliveries` | array of [WebhookDelivery](#webhookdelivery) | yes |  |
 
+## Kiosks
+
+Shared screens that cycle through views of cases and teams. Browser sessions only; live control is over the socket.
+
+### `GET /api/kiosks`
+
+Kiosks you manage (admins: every kiosk).
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kiosks` | array of [Kiosk](#kiosk) | yes |  |
+| `settings` | [KioskSettings](#kiosksettings) | yes |  |
+
+### `POST /api/kiosks`
+
+Make a kiosk.
+
+Every case and team its screens name must be visible to you, since the kiosk shows them on a shared screen.
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**Body** (`application/json`)
+
+[KioskInput](#kioskinput)
+
+**201**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kiosk` | [Kiosk](#kiosk) | yes |  |
+
+### `GET /api/kiosks/{id}`
+
+A kiosk, which screen it is on, and the screens paired to it.
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kiosk` | [Kiosk](#kiosk) | yes |  |
+| `live` | [KioskLive](#kiosklive) | yes |  |
+| `devices` | array of [KioskDevice](#kioskdevice) | yes |  |
+| `banner` | [Banner](#banner) or null | yes |  |
+
+### `PUT /api/kiosks/{id}`
+
+Change a kiosk (owner or admin).
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**Body** (`application/json`)
+
+[KioskInput](#kioskinput)
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kiosk` | [Kiosk](#kiosk) | yes |  |
+
+### `DELETE /api/kiosks/{id}`
+
+Delete a kiosk and unpair its screens (owner or admin).
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `ok` | `true` | yes |  |
+
+### `POST /api/kiosks/{id}/devices`
+
+Pair a waiting screen to this kiosk by the code it shows.
+
+Refused with 409 `pairing_off` unless an admin has turned on kiosk pairing.
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**Body** (`application/json`)
+
+[KioskClaim](#kioskclaim)
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `ok` | `true` | yes |  |
+
+### `DELETE /api/kiosks/{id}/devices/{deviceId}`
+
+Unpair a screen.
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `ok` | `true` | yes |  |
+
+### `GET /api/kiosks/{id}/tasks`
+
+Task counts for one of the kiosk’s task-summary screens.
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**Query**
+
+| Name | Type | Notes |
+| --- | --- | --- |
+| `team` | string |  |
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `summary` | map to anything | yes |  |
+
+### `GET /api/kiosk/available`
+
+Whether the sign-in page offers to make this screen a kiosk.
+
+**Access:** No sign-in needed.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `pairing` | boolean | yes |  |
+
+### `POST /api/kiosk/pair`
+
+Start pairing this screen: returns the code to show.
+
+Sets a short-lived cookie that the poll below exchanges for the screen’s own.
+
+**Access:** No sign-in needed.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `state` | `"waiting"` | yes |  |
+| `code` | string | yes |  |
+| `expiresAt` | string | yes |  |
+
+### `GET /api/kiosk/pair`
+
+Poll whether this screen has been paired.
+
+**Access:** No sign-in needed.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `state` | `waiting`, `paired`, `expired` | yes |  |
+| `code` | string |  |  |
+| `expiresAt` | string |  |  |
+| `kioskId` | string |  |  |
+
+### `GET /api/kiosk/device`
+
+The kiosk this paired screen shows.
+
+**Access:** No sign-in needed.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kioskId` | string | yes |  |
+| `name` | string | yes |  |
+
+### `POST /api/kiosk/unpair`
+
+Stop this screen being a kiosk.
+
+**Access:** No sign-in needed.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `ok` | `true` | yes |  |
+
 ## Schemas
 
 ### Error
@@ -1781,6 +2001,59 @@ One change to a case. The `type` field picks the shape; see `OpSchema` in [`pack
 | `color` | string | yes |  |
 | `locked` | boolean | yes | Set by MIDDEN_BANNER_TEXT on the server, so it cannot be changed here. |
 | `updatedAt` | string or null | yes |  |
+
+### KioskInput
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | string | yes |  |
+| `config` | object | yes |  |
+
+### KioskClaim
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `code` | string | yes |  |
+| `name` | string |  | Default `"Kiosk screen"`. |
+
+### KioskSettings
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `pairing` | boolean | yes |  |
+
+### Kiosk
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `ownerId` | string | yes |  |
+| `ownerName` | string | yes |  |
+| `config` | object | yes |  |
+| `createdAt` | string | yes |  |
+| `updatedAt` | string | yes |  |
+
+### KioskLive
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `index` | integer | yes |  |
+| `paused` | boolean | yes |  |
+| `interval` | integer or null | yes |  |
+| `startedAt` | string | yes |  |
+| `endsAt` | string or null | yes |  |
+| `lockedUntil` | string or null | yes |  |
+| `players` | integer | yes |  |
+
+### KioskDevice
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `createdAt` | string | yes |  |
+| `lastSeenAt` | string or null | yes |  |
 
 ### Team
 

@@ -40,6 +40,14 @@ import { insightsRoutes } from './tasks/insights.js';
 import { Metrics, metricsRoutes } from './metrics/metrics.js';
 import { changedTaskIds } from './tasks/projection.js';
 import { openApiDocument } from './openapi/spec.js';
+import { KioskHub } from './kiosks/live.js';
+import { kioskRoutes } from './kiosks/routes.js';
+import {
+  KIOSK_COOKIE,
+  readKioskSettings,
+  resolveDevice,
+  type DeviceIdentity,
+} from './kiosks/store.js';
 import type { Config } from './config.js';
 
 declare module 'fastify' {
@@ -62,11 +70,18 @@ declare module 'fastify' {
     apiRoutes: string[];
     /** Background ingests still running; awaited on close so tests and shutdown are deterministic. */
     pendingIngests: Set<Promise<unknown>>;
+    /** Which screen each kiosk is on, shared by its screens and controllers. */
+    kioskHub: KioskHub;
   }
   interface FastifyRequest {
     user: User | null;
     /** Set when the request authenticated with an API token rather than a session cookie. */
     token: TokenIdentity | null;
+    /**
+     * Set when the request came from a screen paired to a kiosk. `user` is then the kiosk's
+     * owner, and the request may only read what the kiosk shows (see kioskDeviceMayUse).
+     */
+    kioskDevice: DeviceIdentity | null;
   }
 }
 
@@ -139,6 +154,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   app.decorate('blobs', new BlobStore(db, cfg.blobDir ?? joinPath(cfg.dataDir, 'blobs')));
   app.decorate('pendingIngests', new Set<Promise<unknown>>());
   app.decorate('apiRoutes', []);
+  app.decorate('kioskHub', new KioskHub());
   app.addHook('onRoute', (route) => {
     if (!route.url.startsWith('/api/')) return;
     for (const m of [route.method].flat())
@@ -146,6 +162,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
   app.decorateRequest('user', null);
   app.decorateRequest('token', null);
+  app.decorateRequest('kioskDevice', null);
 
   // Request counts and timings by route template, never by raw path, so ids stay out of labels.
   app.addHook('onResponse', async (req, reply) => {
@@ -175,6 +192,22 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       return;
     }
     req.user = resolveSession(db, req.cookies[SESSION_COOKIE]);
+    // A paired kiosk screen, with nobody signed in. Pairing has to be on for screens to work.
+    if (!req.user && req.cookies[KIOSK_COOKIE] && readKioskSettings(db).pairing) {
+      const d = resolveDevice(db, req.cookies[KIOSK_COOKIE]);
+      if (d) {
+        req.user = d.owner;
+        req.kioskDevice = d.device;
+      }
+    }
+  });
+
+  // A kiosk screen reads only its own kiosk and the cases it shows; to everything else it is
+  // not signed in at all.
+  app.addHook('onRequest', async (req) => {
+    if (!req.kioskDevice || !isApiRoute(req)) return;
+    if (!kioskDeviceMayUse(req.kioskDevice, req.method, req.routeOptions.url ?? '', req.params))
+      throw new HttpError(401, 'Sign in required', 'unauthorized');
   });
 
   // What a token may touch; see tokenMayUse.
@@ -262,6 +295,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   app.register(notifyRoutes);
   app.register(insightsRoutes);
   app.register(metricsRoutes);
+  app.register(kioskRoutes);
 
   registerStatic(app, version);
 
@@ -285,6 +319,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     await app.webhooks.stop();
     await Promise.allSettled([...app.pendingIngests]);
     app.runtimes.closeAll();
+    app.kioskHub.closeAll();
     app.tasks.snapshot();
   });
 
@@ -334,6 +369,32 @@ function registerStatic(app: FastifyInstance, version: string): void {
  */
 function isApiRoute(req: FastifyRequest): boolean {
   return req.routeOptions.url?.startsWith('/api/') ?? false;
+}
+
+/** Routes a paired kiosk screen may call, and only for its own kiosk and the cases it shows. */
+export function kioskDeviceMayUse(
+  device: DeviceIdentity,
+  method: string,
+  route: string,
+  params: unknown,
+): boolean {
+  const p = (params ?? {}) as Record<string, string | undefined>;
+  if (route === '/api/kiosk/unpair') return method === 'POST';
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  if (route === '/api/ws' || route === '/api/banner' || route === '/api/health') return true;
+  if (route.startsWith('/api/kiosk/')) return true;
+  if (route === '/api/kiosks/:id' || route === '/api/kiosks/:id/tasks')
+    return p.id === device.kioskId;
+  const caseRoutes = [
+    '/api/cases/:id',
+    '/api/cases/:id/state',
+    '/api/cases/:id/ops',
+    '/api/cases/:id/scans',
+    '/api/cases/:id/scans/:scanId/hosts',
+    '/api/cases/:id/scans/:scanId/hosts/:ip',
+    '/api/cases/:id/scans/:scanId/map',
+  ];
+  return caseRoutes.includes(route) && !!p.id && device.caseIds.has(p.id);
 }
 
 export function requireUser(req: FastifyRequest): User {

@@ -15,6 +15,14 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: true,
+    rolldownOptions: {
+      output: {
+        // Keep everything the first page needs in one file. Without this, code shared with a
+        // lazy chunk (kiosks, the replay) is split into extra files the page loads up front,
+        // which costs a request each and repeats their export lists.
+        codeSplitting: { groups: [{ name: 'index', tags: ['$initial'] }] },
+      },
+    },
   },
   server: {
     proxy: {

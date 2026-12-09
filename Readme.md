@@ -73,6 +73,8 @@ For the standalone build, download `midden-standalone-<version>.html` from a rel
   and checksums.
 - [Tasks and playbooks](docs/tasks.md): teams, runs, approvals, notifications, and the CSV
   format for playbooks, imports and exports.
+- [Kiosks](docs/kiosk.md): a shared wall screen that cycles through graphs, attack replays, clocks
+  and task counts, with pairing for screens nobody is signed in to.
 - [Metrics](docs/metrics.md): Prometheus metrics, example queries and alerts.
 - [API guide](docs/api.md) and [reference](docs/api-reference.md): scripts and integrations, with
   API tokens and an OpenAPI description.
