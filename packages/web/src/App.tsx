@@ -33,6 +33,7 @@ import { MemoryTerrain, ServerTerrain } from './lib/terrain';
 import { LocalFileStore } from './store/LocalFileStore';
 import { restoreAutosave, startAutosave } from './lib/autosave';
 import { useHashRouter, useRoute } from './lib/router';
+import { useEventLink } from './lib/eventLink';
 import { useKeyboard, useUnloadGuard } from './lib/useKeyboard';
 import { runWorkerSelfTest } from './workers/nmap';
 import { api, type CaseAccess } from './lib/api';
@@ -132,6 +133,7 @@ function HostedCase({ caseId, history }: { caseId: string; history: boolean }) {
   const sel = useUiStore((s) => s.sel);
   const modal = useUiStore((s) => s.modal);
   const navigate = useRoute((s) => s.navigate);
+  useEventLink(caseId);
 
   useEffect(() => {
     if (!user) return;
@@ -147,7 +149,7 @@ function HostedCase({ caseId, history }: { caseId: string; history: boolean }) {
         useTerrain.getState().setStore(new ServerTerrain(caseId, r.case.access.edit));
       })
       .catch(() => {
-        toast('Case not found', 'bad');
+        toast('That case does not exist, or you do not have access to it', 'bad');
         navigate({ kind: 'cases' });
       });
     return () => {

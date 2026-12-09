@@ -33,6 +33,8 @@ import { useUiStore } from '../store/useUiStore';
 import { toast } from '../store/useToasts';
 import { deleteEvent } from '../lib/caseActions';
 import { useSortedEvents } from '../lib/selectors';
+import { copyText } from '../lib/clipboard';
+import { eventUrl, useRoute } from '../lib/router';
 
 export interface EventEditorProps {
   id: string | null;
@@ -177,6 +179,7 @@ export function EventEditor({ id, draft }: EventEditorProps) {
   const clearTouches = useCaseStore((s) => s.clearTouches);
   const canEdit = useCaseStore((s) => s.access.edit);
   const hasHistory = useCaseStore((s) => s.capabilities.history);
+  const caseId = useCaseStore((s) => s.caseId);
   const { closeModal, openModal, select } = useUiStore();
   const sorted = useSortedEvents();
   const isNew = !id;
@@ -246,6 +249,14 @@ export function EventEditor({ id, draft }: EventEditorProps) {
     setForm(toForm(now));
     clearTouches(original.id);
   };
+  const copyLink = async (): Promise<void> => {
+    if (!caseId) return;
+    const r = useRoute.getState().route;
+    const url = eventUrl(caseId, original.id, r.kind === 'case' ? r.view : undefined);
+    if (await copyText(url)) toast('Link copied');
+    // No clipboard here (plain http on a bare IP has no async clipboard): show it to copy by hand.
+    else window.prompt('Copy this link to the event', url);
+  };
   const mark = (field: string): { className?: string; title?: string } =>
     touches?.[field]
       ? {
@@ -287,34 +298,47 @@ export function EventEditor({ id, draft }: EventEditorProps) {
       title={isNew ? 'Add event' : 'Edit event'}
       onClose={close}
       head={
-        !isNew &&
-        canEdit && (
+        !isNew && (
           <>
-            <CreateTaskButton
-              eventId={original.id}
-              title={`Follow up: ${(original.activity || original.indicator || 'event').slice(0, 200)}`}
-            />
-            <button
-              className="btn sm ghost"
-              onClick={() =>
-                openModal({
-                  kind: 'event',
-                  id: null,
-                  draft: withoutId(currentFields()),
-                })
-              }
-            >
-              Duplicate
-            </button>
-            <button
-              className="btn sm mag"
-              onClick={() => {
-                closeModal();
-                deleteEvent(original.id);
-              }}
-            >
-              Delete
-            </button>
+            {caseId && (
+              <button
+                className="btn sm ghost"
+                onClick={() => void copyLink()}
+                title="Copy a link to this event"
+                data-testid="event-copy-link"
+              >
+                Copy link
+              </button>
+            )}
+            {canEdit && (
+              <>
+                <CreateTaskButton
+                  eventId={original.id}
+                  title={`Follow up: ${(original.activity || original.indicator || 'event').slice(0, 200)}`}
+                />
+                <button
+                  className="btn sm ghost"
+                  onClick={() =>
+                    openModal({
+                      kind: 'event',
+                      id: null,
+                      draft: withoutId(currentFields()),
+                    })
+                  }
+                >
+                  Duplicate
+                </button>
+                <button
+                  className="btn sm mag"
+                  onClick={() => {
+                    closeModal();
+                    deleteEvent(original.id);
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
           </>
         )
       }

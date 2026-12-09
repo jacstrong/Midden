@@ -20,6 +20,8 @@ export interface RemoteTouch {
 export interface CaseStoreState {
   state: CaseState;
   seq: number;
+  /** The attached adapter has delivered its first state (a hosted case: its snapshot). */
+  loaded: boolean;
   connection: Connection;
   capabilities: Capabilities;
   /** Unsaved changes since the last file save (file-based adapters only). */
@@ -53,7 +55,7 @@ const FULL_ACCESS: CaseAccess = { read: true, edit: true, manage: true, role: 'l
 export const useCaseStore = create<CaseStoreState>((set, get) => {
   const sink: ServerSink = {
     setState(state, seq) {
-      set({ state, seq });
+      set({ state, seq, loaded: true });
     },
     setConnection(connection) {
       set({ connection });
@@ -77,6 +79,7 @@ export const useCaseStore = create<CaseStoreState>((set, get) => {
   const store: CaseStoreState = {
     state: emptyState(),
     seq: 0,
+    loaded: false,
     connection: 'local',
     capabilities: initial.capabilities,
     dirty: false,
@@ -114,6 +117,7 @@ export const useCaseStore = create<CaseStoreState>((set, get) => {
         dirty: false,
         state: emptyState(),
         seq: 0,
+        loaded: false,
         presence: [],
         remoteTouches: {},
         caseId: ctx.caseId ?? null,
