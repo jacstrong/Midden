@@ -20,6 +20,8 @@
   --sans:
     ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial,
     sans-serif;
+  /* Height of the classification banner while it shows (see .classbanner). */
+  --banner-h: 0px;
   --notch: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
 }
 * {
@@ -82,9 +84,43 @@ textarea {
 #app {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--banner-h));
+  height: calc(100dvh - var(--banner-h));
   overflow: hidden;
+}
+
+/* ---------- classification banner ---------- */
+html.has-banner {
+  --banner-h: 22px;
+}
+html.has-banner body {
+  padding-top: var(--banner-h);
+}
+.classbanner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--banner-h);
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.classbanner:focus-visible {
+  outline-offset: -3px;
 }
 
 .topbar {
@@ -1159,7 +1195,7 @@ a.src:hover {
 /* ---------- modal ---------- */
 .overlay {
   position: fixed;
-  inset: 0;
+  inset: var(--banner-h) 0 0 0;
   background: rgba(2, 4, 8, 0.82);
   backdrop-filter: blur(3px);
   display: flex;
@@ -1333,7 +1369,7 @@ kbd {
   .sidebar {
     position: fixed;
     left: 0;
-    top: 54px;
+    top: calc(54px + var(--banner-h));
     bottom: 0;
     z-index: 40;
     width: 270px;
@@ -1368,6 +1404,15 @@ kbd {
   * {
     animation: none !important;
     transition: none !important;
+  }
+}
+@media print {
+  /* The banner is screen-only: printed reports carry the case's own classification. */
+  html.has-banner {
+    --banner-h: 0px;
+  }
+  .classbanner {
+    display: none !important;
   }
 }
 .report-placeholder {

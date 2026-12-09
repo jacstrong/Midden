@@ -6,6 +6,7 @@ import { Tabs } from './components/Tabs';
 import { Toasts } from './components/Toasts';
 import { ModalRoot } from './components/ModalRoot';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { ClassificationBanner } from './components/ClassificationBanner';
 import { GraphView } from './views/GraphView';
 import { TimelineView } from './views/TimelineView';
 import { HostsView } from './views/HostsView';
@@ -38,6 +39,7 @@ import { api, type CaseAccess } from './lib/api';
 import { LoginPage } from './pages/LoginPage';
 import { CasesPage } from './pages/CasesPage';
 import { UsersPage } from './pages/UsersPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { TokensPage } from './pages/TokensPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { toast } from './store/useToasts';
@@ -51,7 +53,13 @@ export function App() {
     document.documentElement.dataset.version = __MIDDEN_VERSION__;
     if (__MIDDEN_MODE__ === 'standalone') runWorkerSelfTest();
   }, []);
-  return __MIDDEN_MODE__ === 'standalone' ? <StandaloneApp /> : <HostedApp />;
+  if (__MIDDEN_MODE__ === 'standalone') return <StandaloneApp />;
+  return (
+    <>
+      <ClassificationBanner />
+      <HostedApp />
+    </>
+  );
 }
 
 /** Restore the last session's work from this browser, then keep saving it as it changes. */
@@ -94,6 +102,8 @@ function HostedApp() {
   switch (route.kind) {
     case 'users':
       return <UsersPage />;
+    case 'settings':
+      return <SettingsPage />;
     case 'tokens':
       return <TokensPage />;
     case 'tasks':

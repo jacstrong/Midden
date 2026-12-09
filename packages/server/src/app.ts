@@ -25,6 +25,7 @@ import { oidcRoutes } from './auth/oidc.js';
 import { caseRoutes } from './cases/routes.js';
 import { wsRoutes } from './sync/ws.js';
 import { adminRoutes } from './admin/routes.js';
+import { bannerRoutes } from './admin/banner.js';
 import { mcpRoutes } from './mcp/routes.js';
 import { TaskRuntime } from './tasks/runtime.js';
 import { TaskChannel } from './tasks/channel.js';
@@ -250,6 +251,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   app.register(caseRoutes);
   app.register(wsRoutes);
   app.register(adminRoutes);
+  app.register(bannerRoutes);
   app.register(terrainRoutes);
   app.register(attachmentRoutes);
   app.register(mcpRoutes);

@@ -3,6 +3,7 @@ import { useSession } from '../store/useSession';
 import { useRoute } from '../lib/router';
 import { ApiError } from '../lib/api';
 import { toast } from '../store/useToasts';
+import { Toasts } from '../components/Toasts';
 
 export function ChangePasswordPage() {
   const { mustChangePassword, changePassword } = useSession();
@@ -82,6 +83,7 @@ export function ChangePasswordPage() {
           </button>
         </div>
       </form>
+      <Toasts />
     </div>
   );
 }

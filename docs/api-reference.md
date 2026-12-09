@@ -62,6 +62,18 @@ Not supported; this endpoint has no sessions to end.
 
 **405** (`application/json`): Always refused.
 
+### `GET /api/banner`
+
+The classification banner shown at the top of every page.
+
+**Access:** No sign-in needed.
+
+**200**
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `banner` | [Banner](#banner) or null | yes |  |
+
 ### `GET /api/metrics`
 
 Prometheus metrics.
@@ -276,6 +288,32 @@ Row counts (admin).
 | `ops` | integer | yes |  |
 | `events` | integer | yes |  |
 | `sessions` | integer | yes |  |
+
+### `GET /api/admin/banner`
+
+The classification banner setting (admin).
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**200**
+
+[AdminBanner](#adminbanner)
+
+### `PUT /api/admin/banner`
+
+Set the classification banner (admin).
+
+Empty text turns the banner off. Refused with 409 `locked` while MIDDEN_BANNER_TEXT is set on the server.
+
+**Access:** A signed-in session only; API tokens are refused.
+
+**Body** (`application/json`)
+
+[BannerBody](#bannerbody)
+
+**200**
+
+[AdminBanner](#adminbanner)
 
 ### `GET /api/admin/backup`
 
@@ -1719,6 +1757,29 @@ One change to a case. The `type` field picks the shape; see `OpSchema` in [`pack
 | `name` | string | yes |  |
 | `scope` | `read`, `write` |  | Default `"read"`. |
 | `expiresInDays` | integer |  |  |
+
+### BannerBody
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `text` | string | yes |  |
+| `color` | string | yes | Background colour, #rgb or #rrggbb. |
+
+### Banner
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `text` | string | yes |  |
+| `color` | string | yes | Background colour as #rrggbb. |
+
+### AdminBanner
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `text` | string | yes | Empty means no banner. |
+| `color` | string | yes |  |
+| `locked` | boolean | yes | Set by MIDDEN_BANNER_TEXT on the server, so it cannot be changed here. |
+| `updatedAt` | string or null | yes |  |
 
 ### Team
 

@@ -35,6 +35,44 @@ export interface Config {
   sessionSecure: boolean | 'auto';
   /** Null unless the OIDC environment variables are all set. */
   oidc: OidcConfig | null;
+  /**
+   * The classification banner fixed by MIDDEN_BANNER_TEXT and MIDDEN_BANNER_COLOR. When set, it
+   * wins over the one an admin saves in the app, and the admin screen shows it read-only.
+   */
+  banner: BannerConfig | null;
+}
+
+export interface BannerConfig {
+  text: string;
+  /** Background colour as #rrggbb. */
+  color: string;
+}
+
+export const BANNER_TEXT_MAX = 120;
+/** Green, as used for an unclassified marking. */
+export const DEFAULT_BANNER_COLOR = '#007a33';
+
+/** Normalise #rgb or #rrggbb (any case) to lower-case #rrggbb, or null if it is neither. */
+export function normalizeHexColor(raw: string): string | null {
+  const v = raw.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(v)) return v;
+  if (/^#[0-9a-f]{3}$/.test(v)) return `#${[...v.slice(1)].map((c) => c + c).join('')}`;
+  return null;
+}
+
+function bannerFromEnv(env: NodeJS.ProcessEnv): BannerConfig | null {
+  const text = (env.MIDDEN_BANNER_TEXT ?? '').trim();
+  const rawColor = (env.MIDDEN_BANNER_COLOR ?? '').trim();
+  if (!text) {
+    if (rawColor) throw new Error('MIDDEN_BANNER_COLOR is set but MIDDEN_BANNER_TEXT is not');
+    return null;
+  }
+  if (text.length > BANNER_TEXT_MAX)
+    throw new Error(`MIDDEN_BANNER_TEXT must be at most ${BANNER_TEXT_MAX} characters`);
+  const color = rawColor ? normalizeHexColor(rawColor) : DEFAULT_BANNER_COLOR;
+  if (!color)
+    throw new Error(`MIDDEN_BANNER_COLOR must be a hex colour like #007a33, got "${rawColor}"`);
+  return { text, color };
 }
 
 function envInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
@@ -71,6 +109,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     blobDir: env.MIDDEN_BLOB_DIR ? resolve(env.MIDDEN_BLOB_DIR) : null,
     logLevel: env.MIDDEN_LOG_LEVEL ?? 'info',
     oidc: oidcConfigFromEnv(env),
+    banner: bannerFromEnv(env),
     publicOrigin: env.MIDDEN_PUBLIC_ORIGIN?.replace(/\/+$/, '') ?? null,
     trustProxy: envBool(env, 'MIDDEN_TRUST_PROXY', false),
     openCases: envBool(env, 'MIDDEN_OPEN_CASES', true),

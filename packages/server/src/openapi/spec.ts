@@ -27,6 +27,7 @@ import {
   WEBHOOK_EVENTS,
 } from '@midden/core';
 import { CreateTokenBody } from '../auth/tokenRoutes.js';
+import { BannerBody } from '../admin/banner.js';
 import { tokenMayUse } from '../auth/tokens.js';
 import { CreateUser, Login, PatchUser, Password } from '../auth/routes.js';
 import {
@@ -176,6 +177,19 @@ const named = {
   CreateUser,
   PatchUser,
   CreateToken: CreateTokenBody,
+  BannerBody,
+  Banner: z.object({
+    text: z.string(),
+    color: z.string().meta({ description: 'Background colour as #rrggbb.' }),
+  }),
+  AdminBanner: z.object({
+    text: z.string().meta({ description: 'Empty means no banner.' }),
+    color: z.string(),
+    locked: z.boolean().meta({
+      description: 'Set by MIDDEN_BANNER_TEXT on the server, so it cannot be changed here.',
+    }),
+    updatedAt: z.string().nullable(),
+  }),
   Team: z.object({
     id: z.string(),
     name: z.string(),
@@ -615,6 +629,31 @@ const routes: RouteDoc[] = [
       events: z.number().int(),
       sessions: z.number().int(),
     }),
+  },
+  {
+    method: 'get',
+    path: '/api/banner',
+    tag: 'Meta',
+    open: true,
+    summary: 'The classification banner shown at the top of every page',
+    response: z.object({ banner: ref('Banner').nullable() }),
+  },
+  {
+    method: 'get',
+    path: '/api/admin/banner',
+    tag: 'Admin',
+    summary: 'The classification banner setting (admin)',
+    response: ref('AdminBanner'),
+  },
+  {
+    method: 'put',
+    path: '/api/admin/banner',
+    tag: 'Admin',
+    summary: 'Set the classification banner (admin)',
+    description:
+      'Empty text turns the banner off. Refused with 409 `locked` while MIDDEN_BANNER_TEXT is set on the server.',
+    body: 'BannerBody',
+    response: ref('AdminBanner'),
   },
   {
     method: 'get',

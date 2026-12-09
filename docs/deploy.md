@@ -80,6 +80,19 @@ Everything is an environment variable. All of them are optional except where not
 | `MIDDEN_METRICS`                              | `off`     | `token` serves Prometheus metrics at `/api/metrics` to an admin's API token. See [Metrics](metrics.md).                                                                                                                     |
 | `MIDDEN_TLS_CERT` / `MIDDEN_TLS_KEY`          | none      | Serve HTTPS directly, for a hunt LAN with no proxy in front                                                                                                                                                                 |
 | `MIDDEN_LOG_LEVEL`                            | `info`    | pino level                                                                                                                                                                                                                  |
+| `MIDDEN_BANNER_TEXT`                          | none      | Classification banner across the top of every page, e.g. `UNCLASSIFIED`. Setting it locks the banner. See [Classification banner](#classification-banner).                                                                  |
+| `MIDDEN_BANNER_COLOR`                         | `#007a33` | Banner background as `#rrggbb`. Needs `MIDDEN_BANNER_TEXT`.                                                                                                                                                                 |
+
+## Classification banner
+
+Midden can show a marking such as `UNCLASSIFIED` or `CUI` in a strip across the top of every page, including the sign-in page. There are two ways to set it:
+
+- **On the server.** Set `MIDDEN_BANNER_TEXT`, and optionally `MIDDEN_BANNER_COLOR`. This locks the banner: admins see it under **Settings** but cannot change or remove it. With Helm, set `config.banner.text` and `config.banner.color`.
+- **In the app.** An admin opens **Settings** and sets the text and background colour. Empty text turns the banner off. Use this when the server has no `MIDDEN_BANNER_TEXT`.
+
+The text turns black or white, whichever is easier to read on the colour you pick. Clicking the banner hides it in that browser for 30 minutes. It comes back straight away if the text changes.
+
+The banner is only on screen. Printed reports, PDFs, case archives and Markdown exports use each case's own classification.
 
 ## HTTPS
 

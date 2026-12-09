@@ -28,6 +28,12 @@ config:
   webhookAllowedHosts: []
   argon2MemoryKib: 65536
   logLevel: info
+  # Classification banner across the top of every page. Setting text here locks it, so admins
+  # cannot change it in the app. Leave text empty to let admins set it under Settings instead.
+  banner:
+    text: ''
+    # Background as #rrggbb. Empty means green (#007a33).
+    color: ''
 
 # The first admin, created only when there are no users yet. Without a secret, a one-time password
 # is written to the pod log on first boot.
