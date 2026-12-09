@@ -1,5 +1,18 @@
-import { useEffect, useState } from 'react';
-import { CONFIDENCE, distinctUsers, humanSpan, TACTICS, type TzMode } from '@midden/core';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CONFIDENCE,
+  distinctUsers,
+  hostGroupChipLabel,
+  hostGroupColor,
+  hostGroupLabel,
+  hostGroupOptions,
+  humanSpan,
+  isHostGroupToken,
+  TACTICS,
+  type TzMode,
+} from '@midden/core';
+import { MultiPick, type PickOption } from './MultiPick';
+import { useHostViewPrefs } from '../lib/hostViewPrefs';
 import { useCaseStore } from '../store/useCaseStore';
 import { useUiStore } from '../store/useUiStore';
 import { useSortedEvents, useTotals } from '../lib/selectors';
@@ -10,6 +23,35 @@ export function Sidebar() {
   const fileBased = useCaseStore((s) => s.capabilities.fileBased);
   const totals = useTotals();
   const sorted = useSortedEvents();
+  const bits = useHostViewPrefs((s) => s.bits);
+  const hostOptions = useMemo<PickOption[]>(() => {
+    const SECTION: Record<string, string> = {
+      net: 'Subnets',
+      crit: 'Criticality',
+      status: 'Status',
+    };
+    return [
+      ...Object.values(hosts)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        .map((h) => ({ value: h.id, label: h.name, hint: h.ip, section: 'Hosts' })),
+      ...hostGroupOptions({ hosts }, bits).map((g) => ({
+        value: g.token,
+        label: hostGroupLabel(g.token),
+        chip: g.label,
+        hint: `${g.count} host${g.count === 1 ? '' : 's'}`,
+        section: SECTION[g.token.split(':')[0]!],
+        color: hostGroupColor(g.token) ?? undefined,
+      })),
+    ];
+  }, [hosts, bits]);
+  const userOptions = useMemo<PickOption[]>(
+    () => distinctUsers(sorted).map((u) => ({ value: u, label: u })),
+    [sorted],
+  );
+  const tacticOptions = useMemo<PickOption[]>(
+    () => TACTICS.map((t) => ({ value: t.id, label: t.name, hint: t.id, color: t.color })),
+    [],
+  );
   const { filters, setFilters, clearFilters, toggleConf, toggleFlag, tz, setTz } = useUiStore();
   const [q, setQ] = useState(filters.q);
   const [seenQ, setSeenQ] = useState(filters.q);
@@ -73,51 +115,34 @@ export function Sidebar() {
             Press <kbd>/</kbd> to jump here
           </div>
         </div>
-        <div className="field">
-          <label htmlFor="fHost">Host</label>
-          <select
-            id="fHost"
-            value={filters.host}
-            onChange={(e) => setFilters({ host: e.target.value })}
-          >
-            <option value="">All hosts</option>
-            {Object.values(hosts).map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="fUser">Account</label>
-          <select
-            id="fUser"
-            value={filters.user}
-            onChange={(e) => setFilters({ user: e.target.value })}
-          >
-            <option value="">All accounts</option>
-            {distinctUsers(sorted).map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="fTactic">Tactic</label>
-          <select
-            id="fTactic"
-            value={filters.tactic}
-            onChange={(e) => setFilters({ tactic: e.target.value })}
-          >
-            <option value="">All tactics</option>
-            {TACTICS.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <MultiPick
+          id="fHost"
+          label="Hosts"
+          placeholder="All hosts — type a name, IP or subnet"
+          options={hostOptions}
+          selected={filters.hosts}
+          onChange={(hosts) => setFilters({ hosts })}
+          chipLabel={(v) => (isHostGroupToken(v) ? hostGroupChipLabel(v) : '(deleted host)')}
+          testId="filter-hosts"
+        />
+        <MultiPick
+          id="fUser"
+          label="Accounts"
+          placeholder="All accounts"
+          options={userOptions}
+          selected={filters.users}
+          onChange={(users) => setFilters({ users })}
+          testId="filter-users"
+        />
+        <MultiPick
+          id="fTactic"
+          label="Tactics"
+          placeholder="All tactics"
+          options={tacticOptions}
+          selected={filters.tactics}
+          onChange={(tactics) => setFilters({ tactics })}
+          testId="filter-tactics"
+        />
         <div className="field">
           <label>Confidence</label>
           <div className="chiprow">

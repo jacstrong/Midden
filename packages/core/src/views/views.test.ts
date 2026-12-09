@@ -30,9 +30,9 @@ describe('derive', () => {
   it('filters by host, user, tactic, flags, dates and text', () => {
     const f = defaultFilters();
     expect(filterEvents(state, f)).toHaveLength(14);
-    expect(filterEvents(state, { ...f, host: 'h_wks' })).toHaveLength(8); // 6 on wks + 2 pivots from wks
-    expect(filterEvents(state, { ...f, user: 'CORP\\svc_backup' })).toHaveLength(8);
-    expect(filterEvents(state, { ...f, tactic: 'TA0006' })).toHaveLength(3);
+    expect(filterEvents(state, { ...f, hosts: ['h_wks'] })).toHaveLength(8); // 6 on wks + 2 pivots from wks
+    expect(filterEvents(state, { ...f, users: ['CORP\\svc_backup'] })).toHaveLength(8);
+    expect(filterEvents(state, { ...f, tactics: ['TA0006'] })).toHaveLength(3);
     expect(filterEvents(state, { ...f, flags: ['pivot'] })).toHaveLength(5);
     expect(filterEvents(state, { ...f, flags: ['key'] })).toHaveLength(10);
     expect(filterEvents(state, { ...f, conf: ['high'] })).toHaveLength(1);

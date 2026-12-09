@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   byId,
+  G,
   CONFIDENCE,
   hostLabel,
   hostName,
@@ -19,6 +20,8 @@ import { loadDemo } from '../lib/caseActions';
 import { trunc } from '../lib/format';
 import { EmptyState } from './EmptyState';
 import { Tag } from '../components/cells';
+import { HostOrderControls } from '../components/HostOrderControls';
+import { useHostViewPrefs } from '../lib/hostViewPrefs';
 
 const CONF = byId(CONFIDENCE);
 const SEV = byId(SEVERITY);
@@ -29,15 +32,17 @@ export function GraphView() {
   const { tz, gmode, setGmode, laneAll, setLaneAll, sel, select, openModal, clearFilters } =
     useUiStore();
   const total = Object.keys(state.events).length;
+  const { sort, group } = useHostViewPrefs((s) => s.graph);
+  const bits = useHostViewPrefs((s) => s.bits);
   const layout = useMemo(
     () =>
       layoutBranchGraph(
         state,
         events,
-        { mode: gmode, tz, laneAll, selectedId: sel },
+        { mode: gmode, tz, laneAll, selectedId: sel, order: { sort, group, bits } },
         (e) => TACTIC_BY_ID[e.tactic]?.color ?? null,
       ),
-    [state, events, gmode, tz, laneAll, sel],
+    [state, events, gmode, tz, laneAll, sel, sort, group, bits],
   );
 
   const bar = (
@@ -57,6 +62,7 @@ export function GraphView() {
         <input type="checkbox" checked={laneAll} onChange={(e) => setLaneAll(e.target.checked)} />{' '}
         Show every host lane
       </label>
+      <HostOrderControls view="graph" sortLabel="Order lanes" />
       <span className="sp" />
       <span style={{ color: 'var(--dim)', fontSize: 10, letterSpacing: '.14em' }}>
         {events.length} EVENTS · {tzLabel(tz)}
@@ -106,13 +112,35 @@ export function GraphView() {
   }
 
   const used = new Set(events.map((e) => e.tactic).filter(Boolean));
-  const { lanes, nodes, pivots, breaks, rowsY, width, height } = layout;
+  const { lanes, groups, nodes, pivots, breaks, rowsY, width, height } = layout;
+  const headH = groups.length ? 142 : 120;
 
   return (
     <>
       {bar}
       <div style={{ minWidth: width + 560 }}>
-        <div className="lanehead" style={{ height: 120 }}>
+        <div className="lanehead" style={{ height: headH }}>
+          {groups.map((g) => {
+            // A group's band runs halfway into the gap on each side, so a one-lane group
+            // still has room for a subnet label.
+            const half = (G.LW + G.GAP) / 2;
+            const left = Math.max(0, g.x0 - half + 4);
+            return (
+              <div
+                key={'grp' + g.key}
+                className="lanegrp"
+                title={g.label}
+                data-testid="graph-lane-group"
+                style={{
+                  left,
+                  width: g.x1 + half - 4 - left,
+                  color: g.color ?? 'var(--dim)',
+                }}
+              >
+                {g.label}
+              </div>
+            );
+          })}
           {lanes.map((l) => (
             <div key={l.key}>
               <div
@@ -161,6 +189,17 @@ export function GraphView() {
                 <path d="M0,0 L8,4 L0,8 z" fill="#ff2e88" />
               </marker>
             </defs>
+            {groups.slice(1).map((g, i) => (
+              <line
+                key={'gs' + g.key}
+                x1={(groups[i]!.x1 + g.x0) / 2}
+                y1={0}
+                x2={(groups[i]!.x1 + g.x0) / 2}
+                y2={height}
+                stroke="rgba(120, 200, 255, 0.16)"
+                strokeDasharray="2 4"
+              />
+            ))}
             {lanes.map((l) => (
               <line
                 key={'g' + l.key}

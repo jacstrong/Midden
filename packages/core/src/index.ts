@@ -49,6 +49,7 @@ export * from './nmap/command.js';
 export * from './views/display.js';
 export * from './views/derive.js';
 export * from './views/graph.js';
+export * from './views/hostGroups.js';
 export * from './report/report.js';
 export * from './report/layout.js';
 export * from './report/templates.js';
