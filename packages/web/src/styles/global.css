@@ -2266,3 +2266,36 @@ kbd {
 .evhist .tbl {
   margin-top: 8px;
 }
+
+/* Live read-back of the event timestamp (EventEditor) */
+.ts-parse {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.ts-parse.ok {
+  color: var(--gr);
+}
+.ts-parse.warn {
+  color: var(--am);
+}
+.ts-parse.bad {
+  color: var(--rd);
+}
+.ts-parse .ts-fmt {
+  color: var(--dim);
+}
+.ts-parse .ts-note {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  color: var(--dimmer);
+}
+.ts-parse .ts-amb {
+  color: var(--am);
+}
+.ts-parse .ts-amb .btn {
+  margin-left: 4px;
+}

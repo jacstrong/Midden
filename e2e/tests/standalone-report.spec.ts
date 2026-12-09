@@ -174,7 +174,14 @@ test.describe('report sections (standalone)', () => {
     await page.evaluate(() =>
       localStorage.setItem('midden:print', JSON.stringify({ style: 'paper', page: 'a4' })),
     );
-    // still emulating print, and the reload comes back to the Report tab
+    // still emulating print, and the reload comes back to the Report tab. Wait for autosave to
+    // have written the case first: on a fast runner the steps above finish inside its debounce,
+    // and the reload then came back to an empty case.
+    await expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem('midden.standalone.autosave.v1') !== null),
+      )
+      .toBe(true);
     await page.reload();
     await expect(page.locator('#print-root')).toBeVisible();
     const a4 = await page.pdf({ preferCSSPageSize: true, printBackground: true });
