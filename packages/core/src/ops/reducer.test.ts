@@ -8,7 +8,7 @@ import {
   isEffectivelyNoop,
   normalizeState,
 } from './reducer.js';
-import { parseOp, opSize, touchedFields, type Op } from './ops.js';
+import { parseOp, opSize, opTouches, touchedFields, type Op } from './ops.js';
 import type { AttachmentMeta, CaseState, Event, Host, ReportSection } from '../domain/types.js';
 import { MAX_SECTION_BODY } from '../domain/schemas.js';
 
@@ -118,6 +118,18 @@ describe('reducer basics', () => {
     expect(
       touchedFields({ type: 'event.set', id: 'e1', patch: { user: 'a', priv: undefined } }),
     ).toEqual(['e1/user']);
+  });
+
+  it("matches the ops in one entity's history", () => {
+    const set: Op = { type: 'event.set', id: 'e1', patch: { user: 'a' } };
+    expect(opTouches(set, 'e1')).toBe(true);
+    // ids are matched whole, not as a prefix of a longer id
+    expect(opTouches(set, 'e')).toBe(false);
+    expect(opTouches({ type: 'event.set', id: 'e10', patch: { user: 'a' } }, 'e1')).toBe(false);
+    expect(opTouches({ type: 'event.remove', id: 'e1' }, 'e1')).toBe(true);
+    expect(opTouches({ type: 'batch', ops: [{ type: 'noop' }, set] }, 'e1')).toBe(true);
+    expect(opTouches({ type: 'op.revert', targetSeq: 3, inverse: set }, 'e1')).toBe(true);
+    expect(opTouches({ type: 'case.set', patch: { name: 'e1' } }, 'e1')).toBe(false);
   });
 });
 

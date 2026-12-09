@@ -170,6 +170,15 @@ export function touchedFields(op: Op): string[] {
   }
 }
 
+/**
+ * Whether an op changes the entity with this id: its add, a patch to it, its removal, or
+ * a batch or revert that holds one of those. One entity's history is the ops this matches.
+ */
+export function opTouches(op: Op, entityId: string): boolean {
+  const prefix = `${entityId}/`;
+  return touchedFields(op).some((f) => f.startsWith(prefix));
+}
+
 export function definedKeys<T extends object>(patch: T): (keyof T & string)[] {
   return (Object.keys(patch) as (keyof T & string)[]).filter((k) => patch[k] !== undefined);
 }

@@ -28,3 +28,38 @@ export function mergeOlder(cur: OpHistoryItem[], older: OpHistoryItem[]): OpHist
 export function hasOlder(items: OpHistoryItem[]): boolean {
   return items.length > 0 && items[items.length - 1]!.seq > 1;
 }
+
+/**
+ * One entity's loaded history, newest first. Its seqs have gaps (other entities' changes),
+ * so whether there is more is known only from the page size: a short page is the end.
+ */
+export interface EntityHistory {
+  items: OpHistoryItem[];
+  more: boolean;
+}
+
+/**
+ * Merge a fresh head page into one entity's loaded history. A short head is the whole
+ * history. A full head that reaches back into what is loaded keeps the older rows; one that
+ * does not may have a hole behind it, so start over from the head.
+ */
+export function mergeEntityHead(
+  cur: EntityHistory,
+  head: OpHistoryItem[],
+  page: number = PAGE,
+): EntityHistory {
+  if (head.length < page) return { items: head, more: false };
+  const oldestOfHead = head[head.length - 1]!.seq;
+  const newestLoaded = cur.items[0]?.seq;
+  if (newestLoaded === undefined || newestLoaded < oldestOfHead) return { items: head, more: true };
+  return { items: [...head, ...cur.items.filter((it) => it.seq < oldestOfHead)], more: cur.more };
+}
+
+/** Append an older page of one entity's history. */
+export function mergeEntityOlder(
+  cur: EntityHistory,
+  older: OpHistoryItem[],
+  page: number = PAGE,
+): EntityHistory {
+  return { items: mergeOlder(cur.items, older), more: older.length >= page };
+}

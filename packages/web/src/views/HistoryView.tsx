@@ -1,24 +1,11 @@
 import { useEffect, useState } from 'react';
-import { type Op } from '@midden/core';
 import { describeOp as describe } from './historyText';
 import { PAGE, hasOlder, mergeHead, mergeOlder } from './historyPages';
+import { HistoryTable, revertable } from './HistoryTable';
 import { api, ApiError, type OpHistoryItem } from '../lib/api';
 import { useCaseStore } from '../store/useCaseStore';
 import { useUiStore } from '../store/useUiStore';
 import { toast } from '../store/useToasts';
-
-function values(op: Op): Record<string, unknown> | null {
-  if (
-    op.type === 'host.set' ||
-    op.type === 'event.set' ||
-    op.type === 'case.set' ||
-    op.type === 'scan.set' ||
-    op.type === 'attachment.set' ||
-    op.type === 'report.section.set'
-  )
-    return op.patch as Record<string, unknown>;
-  return null;
-}
 
 /** The newest page of ops below `before`, newest first. */
 async function fetchPage(caseId: string, before: number): Promise<OpHistoryItem[]> {
@@ -106,67 +93,18 @@ export function HistoryView() {
           Export .csv
         </a>
       </div>
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>When (UTC)</th>
-            <th>Who</th>
-            <th>Change</th>
-            <th>Before → after</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((it) => {
-            const after = values(it.op);
-            const before = it.inverse ? values(it.inverse) : null;
-            return (
-              <tr key={it.seq} style={{ cursor: 'default' }} data-testid="history-row">
-                <td className="num">{it.seq}</td>
-                <td className="ts">{it.ts.replace('T', ' ').slice(0, 19)}</td>
-                <td>
-                  <span className="usr">{it.actor.name}</span>
-                </td>
-                <td className="tw">
-                  <div className="wrap">{describe(it.op, state)}</div>
-                </td>
-                <td className="tw">
-                  {after && (
-                    <dl className="kv" style={{ fontSize: 10.5 }}>
-                      {Object.keys(after).map((k) => (
-                        <div key={k} style={{ display: 'contents' }}>
-                          <dt>{k}</dt>
-                          <dd>
-                            {before && k in before && (
-                              <>
-                                <s style={{ color: 'var(--dimmer)' }}>{String(before[k] ?? '')}</s>{' '}
-                                →{' '}
-                              </>
-                            )}
-                            {String(after[k] ?? '')}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
-                </td>
-                <td>
-                  {access.edit && it.inverse && it.type !== 'noop' && (
-                    <button
-                      className="btn sm ghost"
-                      onClick={() => revert(it)}
-                      data-testid="revert"
-                    >
-                      Revert
-                    </button>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <HistoryTable
+        items={items}
+        state={state}
+        action={(it) =>
+          access.edit &&
+          revertable(it) && (
+            <button className="btn sm ghost" onClick={() => revert(it)} data-testid="revert">
+              Revert
+            </button>
+          )
+        }
+      />
       {hasOlder(items) && (
         <div style={{ padding: 12, textAlign: 'center' }}>
           <button className="btn ghost" onClick={loadOlder} disabled={loadingOlder}>

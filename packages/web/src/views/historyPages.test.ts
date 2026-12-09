@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OpHistoryItem } from '../lib/api';
-import { hasOlder, mergeHead, mergeOlder } from './historyPages';
+import { hasOlder, mergeEntityHead, mergeEntityOlder, mergeHead, mergeOlder } from './historyPages';
 
 /** Items for seqs hi..lo, newest first, as the History view holds them. */
 const range = (hi: number, lo: number): OpHistoryItem[] =>
@@ -31,5 +31,33 @@ describe('history paging', () => {
   it('stops offering older changes once seq 1 is loaded', () => {
     expect(hasOlder(range(5, 1))).toBe(false);
     expect(hasOlder([])).toBe(false);
+  });
+});
+
+describe("one entity's history paging", () => {
+  const of = (...n: number[]): OpHistoryItem[] => n.map((seq) => ({ seq }) as OpHistoryItem);
+
+  it('treats a short head as the whole history', () => {
+    const h = mergeEntityHead({ items: of(9, 4), more: false }, of(12, 9, 4), 3 + 1);
+    expect(seqs(h.items)).toEqual([12, 9, 4]);
+    expect(h.more).toBe(false);
+  });
+
+  it('keeps older rows behind a full head that overlaps them, and pages back by size', () => {
+    let h = mergeEntityHead({ items: [], more: false }, of(40, 30, 20), 3);
+    expect(h.more).toBe(true);
+    h = mergeEntityOlder(h, of(10, 5), 3);
+    expect(seqs(h.items)).toEqual([40, 30, 20, 10, 5]);
+    expect(h.more).toBe(false);
+    // A new change: the head refetch is 50, 40, 30 and reaches into what is loaded.
+    h = mergeEntityHead(h, of(50, 40, 30), 3);
+    expect(seqs(h.items)).toEqual([50, 40, 30, 20, 10, 5]);
+    expect(h.more).toBe(false);
+  });
+
+  it('starts over when a full head does not reach what is loaded', () => {
+    const h = mergeEntityHead({ items: of(20, 10), more: false }, of(90, 80, 70), 3);
+    expect(seqs(h.items)).toEqual([90, 80, 70]);
+    expect(h.more).toBe(true);
   });
 });

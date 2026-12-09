@@ -2239,3 +2239,25 @@ kbd {
 .archive-style .pdf-choice {
   margin: 0;
 }
+
+/* ---------- one event's history, at the foot of the event editor ---------- */
+.evhist {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.evmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: 10.5px;
+  color: var(--dim);
+  letter-spacing: 0.04em;
+}
+.evmeta .sp {
+  flex: 1;
+}
+.evhist .tbl {
+  margin-top: 8px;
+}

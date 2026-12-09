@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { mergeOps, readCaseFile, writeCaseFile, type Op } from '@midden/core';
+import { mergeOps, opTouches, readCaseFile, writeCaseFile, type Op } from '@midden/core';
 import { actorOf, requireUser } from '../app.js';
 import { caseAccess, type CaseAccess, type CaseRole, type CaseRow } from '../auth/permissions.js';
 import { findUserById, type User } from '../auth/sessions.js';
@@ -231,36 +231,46 @@ export async function caseRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{
     Params: { id: string };
-    Querystring: { after?: string; limit?: string; format?: string; before?: string };
+    Querystring: {
+      after?: string;
+      limit?: string;
+      format?: string;
+      before?: string;
+      entity?: string;
+    };
   }>('/api/cases/:id/ops', async (req, reply) => {
     const { row } = accessOrThrow(app, req, req.params.id, 'read');
     const limit = Math.min(2000, Math.max(1, Number(req.query.limit ?? 200) || 200));
     const after = Number(req.query.after ?? 0) || 0;
     const before = req.query.before !== undefined ? Number(req.query.before) : null;
     const csv = req.query.format === 'csv';
+    const entity =
+      typeof req.query.entity === 'string' && req.query.entity ? req.query.entity : null;
     // The CSV export is the full audit trail: every change after `after`, oldest first,
     // ignoring `limit` and `before` (a capped page would silently drop the newest changes).
-    const rows = csv
-      ? app.db.all<OpRow>(
-          'SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id WHERE o.case_id = ? AND o.seq > ? ORDER BY o.seq',
-          row.id,
-          after,
-        )
-      : before !== null
-        ? app.db
-            .all<OpRow>(
-              'SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id WHERE o.case_id = ? AND o.seq < ? ORDER BY o.seq DESC LIMIT ?',
-              row.id,
-              before,
-              limit,
-            )
-            .reverse()
-        : app.db.all<OpRow>(
-            'SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id WHERE o.case_id = ? AND o.seq > ? ORDER BY o.seq LIMIT ?',
+    const rows = entity
+      ? entityOps(app, row.id, entity, csv ? { after } : { after, before, limit })
+      : csv
+        ? app.db.all<OpRow>(
+            'SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id WHERE o.case_id = ? AND o.seq > ? ORDER BY o.seq',
             row.id,
             after,
-            limit,
-          );
+          )
+        : before !== null
+          ? app.db
+              .all<OpRow>(
+                'SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id WHERE o.case_id = ? AND o.seq < ? ORDER BY o.seq DESC LIMIT ?',
+                row.id,
+                before,
+                limit,
+              )
+              .reverse()
+          : app.db.all<OpRow>(
+              'SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id WHERE o.case_id = ? AND o.seq > ? ORDER BY o.seq LIMIT ?',
+              row.id,
+              after,
+              limit,
+            );
     const items = rows.map((r) => ({
       seq: Number(r.seq),
       ts: r.ts,
@@ -380,6 +390,37 @@ export async function caseRoutes(app: FastifyInstance): Promise<void> {
       return { ok: true };
     },
   );
+}
+
+/**
+ * One entity's history: the ops that add, change or remove it (see `opTouches`), paged as
+ * the unfiltered log is. The LIKE only narrows the scan to ops that mention the id; the
+ * exact test is in JS, so a report section that merely names the id is left out.
+ */
+function entityOps(
+  app: FastifyInstance,
+  caseId: string,
+  entity: string,
+  page: { after: number; before?: number | null; limit?: number },
+): OpRow[] {
+  const like = '%' + JSON.stringify(entity).replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+  const newestFirst = page.before !== undefined && page.before !== null;
+  const rows = app.db.all<OpRow>(
+    `SELECT o.*, u.display_name FROM ops o LEFT JOIN users u ON u.id = o.actor_id
+     WHERE o.case_id = ? AND o.seq > ? AND o.seq < ? AND o.payload LIKE ? ESCAPE '\\'
+     ORDER BY o.seq ${newestFirst ? 'DESC' : 'ASC'}`,
+    caseId,
+    page.after,
+    newestFirst ? page.before! : Number.MAX_SAFE_INTEGER,
+    like,
+  );
+  const out: OpRow[] = [];
+  for (const r of rows) {
+    if (!opTouches(JSON.parse(r.payload) as Op, entity)) continue;
+    out.push(r);
+    if (page.limit !== undefined && out.length >= page.limit) break;
+  }
+  return newestFirst ? out.reverse() : out;
 }
 
 interface OpRow {

@@ -285,6 +285,64 @@ describe('case routes', () => {
     }
   });
 
+  it("returns one entity's history with entity=", async () => {
+    const id = await create(ann);
+    const annId = app.db.get<{ id: string }>("SELECT id FROM users WHERE username = 'ann'")!.id;
+    const rt = app.runtimes.get(id);
+    const actor = { id: annId, name: 'ANN' };
+    const ev = (eid: string, activity: string) => ({
+      ...demoCaseState().events['ev_demo_04']!,
+      id: eid,
+      activity,
+    });
+    const append = (op: Parameters<typeof rt.appendOp>[1]): number => {
+      const r = rt.appendOp(actor, op, { canEdit: true });
+      if (!r.ok) throw new Error(r.message);
+      return r.seq;
+    };
+    append({ type: 'event.add', event: ev('ev_a', 'first') }); // 2
+    append({ type: 'event.add', event: ev('ev_ab', 'other') }); // 3: an id that starts with ev_a
+    append({ type: 'event.add', event: ev('evXa', 'like-wildcard') }); // 4: matches ev_a if _ were a wildcard
+    append({ type: 'event.set', id: 'ev_a', patch: { user: 'x' } }); // 5
+    // A report section that names the event mentions its id but does not change it.
+    append({
+      type: 'report.section.add',
+      section: { id: 'sec_1', title: 'See "ev_a"', body: '"ev_a"', template: '' },
+    }); // 6
+    append({
+      type: 'batch',
+      ops: [
+        { type: 'event.set', id: 'ev_ab', patch: { user: 'y' } },
+        { type: 'event.set', id: 'ev_a', patch: { priv: 'admin' } },
+      ],
+    }); // 7
+    const rev = await app.inject({
+      method: 'POST',
+      url: `/api/cases/${id}/revert`,
+      ...as(ann),
+      payload: { seq: 5 },
+    });
+    expect(rev.statusCode).toBe(200); // 8
+
+    const seqs = async (q: string): Promise<number[]> =>
+      (await app.inject({ method: 'GET', url: `/api/cases/${id}/ops?${q}`, ...as(vic) }))
+        .json()
+        .ops.map((o: { seq: number }) => o.seq);
+    expect(await seqs('entity=ev_a&before=100')).toEqual([2, 5, 7, 8]);
+    // Paging: the newest two, then the rest; the oldest one from the front.
+    expect(await seqs('entity=ev_a&before=100&limit=2')).toEqual([7, 8]);
+    expect(await seqs('entity=ev_a&before=7&limit=2')).toEqual([2, 5]);
+    expect(await seqs('entity=ev_a&limit=1')).toEqual([2]);
+    expect(await seqs('entity=ev_ab&before=100')).toEqual([3, 7]);
+    expect(await seqs('entity=nothing&before=100')).toEqual([]);
+    const csv = await app.inject({
+      method: 'GET',
+      url: `/api/cases/${id}/ops?entity=ev_a&format=csv`,
+      ...as(vic),
+    });
+    expect(csv.body.split('\r\n')).toHaveLength(5);
+  });
+
   it('serves health and a 404 for unknown API paths', async () => {
     const h = await app.inject({ method: 'GET', url: '/api/health' });
     expect(h.json()).toMatchObject({ ok: true, argon2: true });
